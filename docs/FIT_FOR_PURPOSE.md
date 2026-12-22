@@ -20,8 +20,8 @@ that belong to the owner.
   reverse engineering with its own JSON Schema, and the first parts of the drafter moved into the
   Rust core. Decisions recorded in the docs.
 * Still open: running the generated Databricks code on a real workspace (needs credentials,
-  issue #7), porting the rest of the drafter, and copying the 0.2.0 text (stopped: its licence
-  is not stated; see Round 3).
+  issue #7), and porting the rest of the drafter. The 0.3.0 specification text now stands on its
+  own (copied from 0.2.0 once the owner confirmed its Apache-2.0 licence).
 
 ## What a few words mean here
 
@@ -48,7 +48,7 @@ that belong to the owner.
 | Suite | Before (main) | After round 1 | After round 2 | After round 3 |
 | --- | --- | --- | --- | --- |
 | `cargo build --workspace` | builds | builds | builds | builds |
-| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 129 passed, 0 failed |
+| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 132 passed, 0 failed |
 | Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | 112 passed, 12 skipped, 0 errors | 116 passed, 12 skipped, 0 errors |
 | Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) | all pass |
 
@@ -129,7 +129,7 @@ reference point to it.
 | 3 | Star joins only | Spec README says chains are a later extension (persist the inner join first meanwhile). | existing |
 | 4 | Training-set code only for all-Feature-Views, one label | No change; the mixed `FeatureLookup` form is a follow-up after the live check (#7), listed under "What remains". | existing |
 | 5 | Reference featlas#9 | Spec README, library guide, CLI reference and this report link it. | — |
-| 6 | Copy the 0.2.0 text if its licence allows | **Stopped, not copied.** The vendored bundle (`spec/feature-engineering-spec-v0.2.0/`) states no licence or copyright anywhere (README, MANIFEST, docs), and this repo's README says the vendored spec "keeps its own terms", without saying what they are. The repo's Apache-2.0 licence does not clearly cover it. See question 9. | — |
+| 6 | Copy the 0.2.0 text if its licence allows | First stopped: the bundle stated no licence. **Then answered** (question 9): the 0.2.0 spec is the owner's, Apache-2.0 as part of FE Atlas. Recorded in `spec/feature-engineering-spec-v0.2.0.LICENSE.md` (next to the bundle, so the bundle and its MANIFEST stay unchanged) and in the README. **Copied**: `spec/fe-atlas-0.3.0/SPECIFICATION.md` is now self-contained: the 0.2.0 text (sections 1-13, links fixed) with an attribution note, plus the 0.3.0 rules (section 14) and versions (section 15). `SEMANTIC_RULES.md` is the 0.2.0 register plus the FEA-* rules; the 0.3.0 README is now a summary. | `core/tests/spec_bundle.rs`: the 0.2.0 bundle still matches its MANIFEST, the 0.3.0 text carries every 0.2.0 SEM rule and every FEA rule the code reports, and all links resolve |
 | 7 | Allow recovered features as drafts | `draft_features` (schema and model): only `id` and `missing` are required, plus an optional partial `definition` and `imported_from`. Drafts validate loosely: an info diagnostic lists what's missing, and a warning names fields that are neither recovered nor listed. Feature sets and training sets may list a draft (warning). **Planning refuses** any deployment that publishes one (`DRAFT_FEATURE_NOT_PLANNABLE`, naming the draft and what's missing), so `generate` refuses too, and Databricks training-set code lists the draft as its reason. Drafts are a separate collection rather than a status on `features`, so the complete feature contract stays strict. | `core/tests/draft_features.rs`; `api/tests/databricks_codegen.rs` (refusal and training-set reason) |
 | 8 | Drafter in Rust behind a recovered-objects format | **Format done:** `featlas.recovered/v1` (`featlas_core::recovered`), with a JSON Schema generated from the Rust types and published at `spec/fe-atlas-0.3.0/recovered-objects.schema.json`. `featlas-reverse draft --recovered` writes it (`examples/reverse/generated/recovered.json`) and the core checks it. **Drafter partly ported** (`featlas_core::drafter`): names, type mapping, the assumptions/questions report, decisions, and source drafting. `draft.py` now calls these, and regenerating the reverse example gives byte-identical output. The rest is listed below. | `core/tests/recovered.rs` (including the Rust `source()` reproducing the committed Python draft), `python/tests/test_reverse_recovered.py`, existing `test_reverse.py` |
 
@@ -244,14 +244,10 @@ Recommendation: **split it, rather than move it all.**
 ## Questions answered so far
 
 Round 1's seven questions and round 2's eight were all answered (see the round 2 and round 3
-tables).
+tables), and question 9 (the 0.2.0 licence: the owner's, Apache-2.0) is answered and acted on.
 
 ## Open questions for you (the owner)
 
-9. **Licence of the 0.2.0 text.** Where does the vendored Feature Engineering Specification 0.2.0
-   come from, and under what terms? If you wrote it (or it is yours to license), a line in its
-   README such as "Licensed under Apache-2.0 as part of FE Atlas" would let it be copied into the
-   FE Atlas 0.3.0 document with attribution. Until then 0.3.0 refers to it.
 10. **Drafts in tests.** Acceptance cases still need complete features; a case for a draft is an
     error. Should drafts also be allowed to carry recovered example rows (to become cases once
     completed), or is that the importer's report's job?

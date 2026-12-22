@@ -138,5 +138,7 @@ published until someone runs `python3 .github/rab/scripts/release.py tag` on `ma
 
 ## License
 
-Apache License 2.0; see [`LICENSE`](LICENSE). The vendored specification under `spec/` keeps
-its own terms.
+Apache License 2.0; see [`LICENSE`](LICENSE). The specifications under `spec/` are the FE Atlas
+owner's work under the same Apache-2.0 licence: the Feature Engineering Specification 0.2.0
+bundle (vendored unchanged; see [`spec/feature-engineering-spec-v0.2.0.LICENSE.md`](spec/feature-engineering-spec-v0.2.0.LICENSE.md))
+and the FE Atlas specification 0.3.0 derived from it.
