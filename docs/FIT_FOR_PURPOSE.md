@@ -48,7 +48,7 @@ that belong to the owner.
 | Suite | Before (main) | After round 1 | After round 2 | After round 3 |
 | --- | --- | --- | --- | --- |
 | `cargo build --workspace` | builds | builds | builds | builds |
-| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 141 passed, 0 failed |
+| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 152 passed, 0 failed |
 | Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | 112 passed, 12 skipped, 0 errors | 116 passed, 12 skipped, 0 errors |
 | Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) | all pass |
 
@@ -180,6 +180,24 @@ will rightly flag every feature on that column.
 `a_feature_reading_a_sibling_copy_of_a_labels_origin_is_leakage`,
 `a_label_from_an_unrelated_column_is_not_leakage`; the existing direct and through-persisted-table
 tests still pass.
+
+## Spec refinement ("for everyone's sanity")
+
+A review of the 0.3.0 spec listed 13 improvements. Done in this branch (all optional, additive):
+
+| Item | What changed | Tests |
+| --- | --- | --- |
+| Copy versus computed origins | `origin: {source, column, derivation: copy \| computed}`. Lineage follows both; leakage follows only copies; persisted joins may only copy. | `training_sets.rs`, `persisted_join.rs` |
+| Lifecycle and tags | `lifecycle {status: active \| deprecated \| retired, replaced_by, since, note}` and `tags` on features, feature sets, training sets. Deprecated in use: warning naming the replacement; retired in use: error (FEA-LIFE-001). Metadata, not identity. | `lifecycle.rs` |
+| Profiles | Named shared defaults (`profiles`, `profile`) for any collection; expanded on read, compacted on write; identities unchanged (FEA-PROF-001). On the example, sources and features shrink about 30% (lists such as columns and inputs stay per object). | `profiles.rs` |
+| Primer | `spec/fe-atlas-0.3.0/PRIMER.md`: a non-normative, plain-language tour with excerpts from the example. | link check in `spec_bundle.rs` |
+
+Not done yet (bigger semantic changes, for separate decisions): offset and calendar windows;
+more aggregations (standard deviation, variance, percentiles) and types (decimal, arrays for
+embeddings); one label concept shared by consumers and training sets; deriving feature lineage
+instead of declaring it; multi-file projects (shared source catalogs); row-level steps and chains
+in persisted joins; request-time and streaming inputs; training-set splits; folding section 14
+into the main text with one rule numbering, and resolvable schema URLs.
 
 ## Reverse engineering readiness
 
