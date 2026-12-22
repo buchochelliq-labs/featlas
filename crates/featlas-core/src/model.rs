@@ -1476,6 +1476,36 @@ pub struct Project {
     pub acceptance_suites: Vec<AcceptanceSuite>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub training_sets: Vec<TrainingSet>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub draft_features: Vec<DraftFeature>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extensions: Extensions,
+}
+
+/// A recovered feature whose contract is not complete yet (0.3.0). It validates loosely,
+/// records what is missing, and is never planned, evaluated or generated: complete it and move
+/// it to `features` first. Feature sets and training sets may list it (with a warning); planning
+/// and code generation refuse them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DraftFeature {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity: Option<String>,
+    /// What is still needed to make it a feature: field paths of the feature contract
+    /// (`time.window`, `missingness`, ...) or plain sentences.
+    pub missing: Vec<String>,
+    /// The parts recovered so far, in the shape of a feature (any subset of its fields).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<Map<String, Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
 }
@@ -1522,6 +1552,9 @@ pub struct TrainingSet {
 }
 
 impl Project {
+    pub fn draft_feature(&self, id: &str) -> Option<&DraftFeature> {
+        self.draft_features.iter().find(|x| x.id == id)
+    }
     pub fn training_set(&self, id: &str) -> Option<&TrainingSet> {
         self.training_sets.iter().find(|x| x.id == id)
     }

@@ -131,3 +131,37 @@ fn recovered_training_sets_without_a_label_or_timestamp() {
         .unwrap();
     assert!(report.contains("no timestamp column"), "{report}");
 }
+
+const DRAFT: &str = "draft_features:\n- id: customer.mean_order_amount_7d\n  version: 1.0.0\n  entity: customer\n  missing:\n  - time.window\n  - missingness\n  definition:\n    transform:\n      kind: aggregate\n      operation: mean\n";
+
+#[test]
+fn planning_and_generation_refuse_drafts_with_a_clear_message() {
+    // The feature set and the training set both list a draft feature.
+    let text = example()
+        .replacen("training_sets:\n", &format!("{DRAFT}training_sets:\n"), 1)
+        .replacen("  features:\n  - id: customer.order_count_7d\n", "  features:\n  - id: customer.mean_order_amount_7d\n    version: 1.0.0\n  - id: customer.order_count_7d\n", 1)
+        // A recovered feature table already has the draft's column.
+        .replacen("    feature_mapping:\n", "    feature_mapping:\n    - feature: customer.mean_order_amount_7d\n      version: 1.0.0\n      column: mean_order_amount_7d\n      state_column: mean_order_amount_7d_state\n", 1);
+    let v = featlas_api::validate(text.as_bytes(), Format::Yaml);
+    assert!(v["passed"] == true, "drafts validate loosely: {v}");
+    let e = featlas_api::generate(text.as_bytes(), Format::Yaml, "customer_orders_databricks", None).unwrap_err();
+    assert_eq!(e.code, "PLANNING_FAILED");
+    let d = e.detail.as_array().unwrap().iter().find(|d| d["code"] == "DRAFT_FEATURE_NOT_PLANNABLE").expect("refusal");
+    let msg = d["message"].as_str().unwrap();
+    assert!(msg.contains("customer.mean_order_amount_7d is a draft feature") && msg.contains("time.window"), "{msg}");
+    let e = featlas_api::plan(text.as_bytes(), Format::Yaml, "customer_orders_databricks");
+    assert!(e.is_err() || e.as_ref().unwrap()["plannable"] == false, "{e:?}");
+}
+
+#[test]
+fn a_training_set_with_a_draft_gets_reasons_not_code() {
+    let text = example().replacen("training_sets:\n", &format!("{DRAFT}training_sets:\n"), 1).replacen(
+        "  features:\n  - feature: customer.order_count_7d\n",
+        "  features:\n  - feature: customer.mean_order_amount_7d\n    version: 1.0.0\n  - feature: customer.order_count_7d\n",
+        1,
+    );
+    let g = generate(&text);
+    assert!(g["files"].get("databricks/training_sets/churn_training.py").is_none());
+    let report = g["files"]["databricks/training_sets/churn_training.json"].as_str().unwrap();
+    assert!(report.contains("is a draft feature"), "{report}");
+}

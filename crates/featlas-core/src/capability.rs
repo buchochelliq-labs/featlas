@@ -176,6 +176,24 @@ pub fn plan_deployment(
         };
     };
     let d = &p.deployments[di];
+    // Draft features (spec 0.3.0) are never planned: refuse before anything else.
+    let mut drafts = Vec::new();
+    let bound: std::collections::BTreeSet<&str> = d
+        .output_targets
+        .iter()
+        .map(|t| t.feature_set.as_str())
+        .chain(d.consumer_bindings.iter().filter_map(|b| p.consumer(&b.consumer)).map(|c| c.feature_set.feature_set.as_str()))
+        .collect();
+    for (si, s) in p.feature_sets.iter().enumerate().filter(|(_, s)| bound.contains(s.id.as_str())) {
+        for (k, m) in s.features.iter().enumerate() {
+            if let Some(msg) = crate::drafts::refusal(p, &m.id) {
+                drafts.push(pdiag("DRAFT_FEATURE_NOT_PLANNABLE", "FEA-DRAFT-001", format!("/feature_sets/{si}/features/{k}/id"), format!("Deployment {deployment_id} publishes feature set {}: {msg}", s.id)));
+            }
+        }
+    }
+    if !drafts.is_empty() {
+        return PlanningOutcome { plan: None, checks: vec![], diagnostics: drafts, plannable: false, execution_ready: false, execution_scope: "local_reference" };
+    }
     let mut external = false;
     for (k, a) in d.adapters.iter().enumerate() {
         let path = format!("/deployments/{di}/adapters/{k}");

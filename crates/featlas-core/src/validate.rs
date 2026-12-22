@@ -205,6 +205,7 @@ pub fn semantic_diagnostics(p: &Project) -> Vec<Diagnostic> {
     c.out.extend(crate::lineage::lineage_diagnostics(p));
     c.out.extend(crate::join::join_diagnostics(p));
     c.out.extend(crate::training::training_diagnostics(p));
+    c.out.extend(crate::drafts::draft_diagnostics(p));
     c.out
 }
 
@@ -1742,6 +1743,17 @@ fn check_feature_sets_and_consumers(c: &mut Ctx) {
                 );
             }
             match p.feature(&m.id) {
+                None if p.draft_feature(&m.id).is_some() => c.out.push(
+                    Diagnostic::new(
+                        "DRAFT_FEATURE_REFERENCED",
+                        Stage::References,
+                        "FEA-DRAFT-001",
+                        format!("{base}/features/{k}/id"),
+                        format!("Feature set {} lists draft feature {}; it cannot be planned or generated until the draft is completed", s.id, m.id),
+                    )
+                    .warning()
+                    .related([s.id.clone(), m.id.clone()]),
+                ),
                 None => c.err(
                     "UNKNOWN_FEATURE",
                     "SEM-ID-002",

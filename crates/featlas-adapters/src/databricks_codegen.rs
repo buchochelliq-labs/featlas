@@ -111,6 +111,10 @@ pub fn training_set(
     let mut reasons: Vec<String> = Vec::new();
     let mut definitions = Vec::new();
     for f in &ts.features {
+        if let Some(msg) = featlas_core::drafts::refusal(p, &f.feature) {
+            reasons.push(msg);
+            continue;
+        }
         match by_feature.get(f.feature.as_str()) {
             None => reasons.push(format!("{} is not in a feature set of deployment {} with feature_api: feature_views", f.feature, d.id)),
             Some(m) if m["api"] != "feature_views" => reasons.push(format!(

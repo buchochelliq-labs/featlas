@@ -89,6 +89,13 @@
         "$ref": "#/$defs/trainingSet"
       },
       "description": "Point-in-time training sets: a spine of labelled rows plus the features evaluated as of each row's timestamp. Optional; defaults to none."
+    },
+    "draft_features": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/draftFeature"
+      },
+      "description": "Recovered features whose contract is incomplete. Validated loosely, never planned or generated until completed and moved to features. Optional."
     }
   },
   "required": [
@@ -4873,6 +4880,54 @@
         "kind",
         "location",
         "confidence"
+      ],
+      "additionalProperties": false
+    },
+    "draftFeature": {
+      "type": "object",
+      "description": "A recovered feature with parts of its contract missing.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entity": {
+          "$ref": "#/$defs/identifier"
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "What is still needed: feature field paths (time.window, missingness, ...) or sentences."
+        },
+        "definition": {
+          "type": "object",
+          "description": "Parts recovered so far, in the shape of a feature (any subset of its fields)."
+        },
+        "imported_from": {
+          "$ref": "#/$defs/importedFrom"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      },
+      "required": [
+        "id",
+        "missing"
       ],
       "additionalProperties": false
     }

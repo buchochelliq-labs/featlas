@@ -196,6 +196,10 @@ pub fn training_diagnostics(p: &Project) -> Vec<Diagnostic> {
                     ts,
                 ));
             }
+            if p.feature(&f.feature).is_none() && p.draft_feature(&f.feature).is_some() {
+                out.push(d("TRAINING_DRAFT_FEATURE", "FEA-DRAFT-001", path, format!("Feature {} is a draft; the training set cannot be generated until it is completed", f.feature), ts).warning());
+                continue;
+            }
             match p.feature(&f.feature) {
                 None => out.push(d(
                     "TRAINING_UNKNOWN_FEATURE",
