@@ -12,6 +12,7 @@ pub mod canon;
 pub mod capability;
 pub mod consumer;
 pub mod diag;
+pub mod emit;
 pub mod eval;
 pub mod expr;
 pub mod fixtures;

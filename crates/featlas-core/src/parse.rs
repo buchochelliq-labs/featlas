@@ -113,7 +113,7 @@ struct Builder {
 }
 
 /// Resolve a plain (unquoted) scalar under the JSON-compatible profile.
-fn resolve_plain(text: &str, path: &str, location: &SourceLocation) -> Result<Value, Diagnostic> {
+pub(crate) fn resolve_plain(text: &str, path: &str, location: &SourceLocation) -> Result<Value, Diagnostic> {
     let at = Some(location.clone());
     if text == "null" {
         return Ok(Value::Null);
