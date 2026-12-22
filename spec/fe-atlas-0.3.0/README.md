@@ -68,6 +68,10 @@ the base; no source is joined twice or to itself; every column of the persisted 
 origin object in the base or a joined source, of the same type; a column taken from a
 left-joined source is nullable.
 
+Only **star joins from the base** are supported: every relationship starts at the base source.
+Chains (orders → customers → regions) are a later extension; until then, persist the inner join
+first as its own source and join that.
+
 The relationship's `join_type`, `unmatched` and `temporal` give the join semantics. FE Atlas can
 write the `SELECT` that builds the table (`featlas_core::join`; Databricks SQL from the
 Databricks adapter); semantics a `SELECT` cannot enforce (for example `multiple_matches: error`)
@@ -127,6 +131,35 @@ imported_from:
   imported_at: '2026-12-01T00:00:00Z'                        # optional
 ```
 
+### Draft features (`draft_features`)
+
+A recovered feature whose contract is not complete yet. Only `id` and `missing` (a non-empty list
+of what is still needed) are required; `version`, `name`, `description`, `entity`, a partial
+`definition` (any subset of a feature's fields) and `imported_from` are optional.
+
+```yaml
+draft_features:
+- id: customer.mean_order_amount_7d
+  entity: customer
+  missing: [time.window, missingness, quality, history, acceptance]
+  definition: {transform: {kind: aggregate, operation: mean}}
+```
+
+**FEA-DRAFT-001**: drafts validate loosely (an info diagnostic lists what is missing; a warning
+names feature fields that are neither recovered nor listed). Feature sets and training sets may
+list a draft (warning). Planning refuses any deployment that publishes a draft
+(`DRAFT_FEATURE_NOT_PLANNABLE`), so nothing is evaluated or generated until the draft is completed
+and moved to `features`. Drafts are kept apart from `features` so the complete feature contract
+stays strict.
+
+### Recovered objects (`recovered-objects.schema.json`)
+
+Not part of a spec document: the tool-neutral JSON (`featlas.recovered/v1`) that
+reverse-engineering extractors write and the drafter in `featlas-core` reads: tables, queries,
+feature views, training sets, decisions and unsupported constructs, each with optional
+`imported_from`. Schema: [`recovered-objects.schema.json`](recovered-objects.schema.json),
+generated from the Rust types.
+
 ### Designed to be filled by reverse engineering
 
 Every 0.3.0 addition is optional, and inside them only what an importer can always recover is
@@ -142,11 +175,13 @@ and entity keys. Unknown text values (an origin, an owner, a description) may be
 * Upgrade a file with `fe-spec upgrade old.yaml --out new.yaml` (or `featlas_core::spec::upgrade`
   and `featlas_core::emit::to_yaml`, or `Project.upgrade()` in Python). Feature, source,
   feature-set and consumer identities do not change; the project-level digest does, because it
-  includes `spec_version`.
+  includes `spec_version`. That is deliberate: an upgraded document is a different document (it
+  is read against a different schema and may use 0.3.0 fields), so its project identity changes,
+  while the meaning of each feature, and so its identity, does not.
 * Any other `spec_version` is rejected (`SPEC_VERSION_UNSUPPORTED`).
 
 ## Generated YAML
 
 Documents written by tools (`emit::to_yaml`, `fe-spec upgrade`, Metaforge) are treated as
 generated: comments and hand formatting are not kept when a document is written again. Editing
-generated YAML by hand and keeping comments is planned for later.
+generated YAML by hand and keeping comments is tracked in [featlas#9](https://github.com/buchochelliq-labs/featlas/issues/9).

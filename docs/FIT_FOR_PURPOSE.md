@@ -15,9 +15,13 @@ that belong to the owner.
   spec version, **0.3.0**, with a published JSON Schema. It adds tool-neutral build provenance,
   explicit column origins, persisted joins (with generated join SQL) and training sets (with
   leakage checks and generated `fe.create_training_set` code). 0.2.0 documents are still read.
+* **Round 3** (your answers to the next questions): draft features for incomplete recovered
+  features (validated loosely, refused by planning), a tool-neutral recovered-objects format for
+  reverse engineering with its own JSON Schema, and the first parts of the drafter moved into the
+  Rust core. Decisions recorded in the docs.
 * Still open: running the generated Databricks code on a real workspace (needs credentials,
-  issue #7), the GitHub issue for keeping comments in hand-edited YAML (drafted, not yet filed),
-  and a few new questions at the end.
+  issue #7), porting the rest of the drafter, and copying the 0.2.0 text (stopped: its licence
+  is not stated; see Round 3).
 
 ## What a few words mean here
 
@@ -41,12 +45,12 @@ that belong to the owner.
 
 ### Tests (run locally; GitHub Actions on this account cannot run)
 
-| Suite | Before (main) | After round 1 | After round 2 |
-| --- | --- | --- | --- |
-| `cargo build --workspace` | builds | builds | builds |
-| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed |
-| Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | 112 passed, 12 skipped, 0 errors |
-| Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) |
+| Suite | Before (main) | After round 1 | After round 2 | After round 3 |
+| --- | --- | --- | --- | --- |
+| `cargo build --workspace` | builds | builds | builds | builds |
+| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 129 passed, 0 failed |
+| Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | 112 passed, 12 skipped, 0 errors | 116 passed, 12 skipped, 0 errors |
+| Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) | all pass |
 
 The 8 errors in the first run were all in `test_local_delta_publication.py`: Spark could not
 start because fetching the delta-spark package from `repos.spark-packages.org` was blocked by this
@@ -107,19 +111,27 @@ README, `docs/status.md`, the Databricks guide and the runbook still said featur
 | 4 | Optional, platform-neutral join SQL | `featlas_core::join`: validation (errors, FEA-JOIN-001) and the join `SELECT` in plain SQL; the Databricks adapter writes it with real table names (`databricks/persisted_joins/<source>.sql`). Semantics a `SELECT` cannot enforce come back as notes. No dbt model output. | `core/tests/persisted_join.rs`, `api/tests/databricks_codegen.rs`; Python runs the SQL in SQLite and gets the example's rows |
 | 5 | Pin by git revision; MSRV ≤ 1.87 | `docs/guides/library.md` explains pinning by full commit SHA. Libraries build and pass on Rust 1.85.1. | Rust 1.85.1 run |
 | 6 | Training sets as spec objects | `training_sets`: validation (FEA-TRAIN-001) and **leakage** (a label read by a feature directly or through column origins, FEA-TRAIN-002; a feature not read as of the row's time, FEA-TRAIN-003; a warning for a join on the current state of a versioned table). The Databricks adapter writes `databricks/training_sets/<id>.py` calling `fe.create_training_set`, or the reasons it can't. | `core/tests/training_sets.rs`, `api/tests/databricks_codegen.rs`, `python/tests/test_training_set_code.py` |
-| 7 | YAML is generated for now; open an issue | Documented in the spec README and library guide. **The GitHub issue is drafted below but not filed**: opening issues was outside what this session was first allowed to do, so I left that to you or the parent session. | — |
+| 7 | YAML is generated for now; open an issue | Documented in the spec README and library guide; the issue is [featlas#9](https://github.com/buchochelliq-labs/featlas/issues/9). | — |
 | 8 | Publish a JSON Schema matching the Rust types | `spec/fe-atlas-0.3.0/schema.json` (Draft 2020-12), linked from `docs/reference/spec.md`. The Rust model types derive `schemars::JsonSchema`; a test compares every field path of the published schema with the generated one, and another proves that comparison catches drift. Every example validates against the published schema. | `core/tests/json_schema.rs` |
 
-### Draft issue (not filed)
+### YAML comments issue
 
-> **Preserve comments and formatting when writing YAML (hand edits)**
->
-> `featlas_core::emit::to_yaml` (and `fe-spec upgrade`) write a document from the model, so
-> comments, key order chosen by hand and formatting are lost. For now generated YAML is treated
-> as not hand-edited (spec 0.3.0 README). Later: when a document was hand-edited, write changes
-> back while keeping comments and layout (for example by editing the parsed YAML event stream in
-> place for changed paths, or a comment-preserving YAML library), with round-trip tests on
-> commented documents. Relates to Metaforge #91.
+Filed by the owner as [featlas#9](https://github.com/buchochelliq-labs/featlas/issues/9)
+(preserve comments and formatting when writing YAML). The spec README, library guide and CLI
+reference point to it.
+
+## Round 3: your second set of decisions, and what was built
+
+| # | Your answer | What was done | Tests |
+| --- | --- | --- | --- |
+| 1 | Keep `spec_version` in the project digest | Kept, and explained in `docs/concepts/identity.md` and the spec README: an upgraded document is a different document; feature identities don't change. | `core/tests/spec_versions.rs` now also asserts the project digest changes on upgrade |
+| 2 | Severities as they are | No change: provenance warnings; persisted-join and training-set problems, including leakage, errors. | existing |
+| 3 | Star joins only | Spec README says chains are a later extension (persist the inner join first meanwhile). | existing |
+| 4 | Training-set code only for all-Feature-Views, one label | No change; the mixed `FeatureLookup` form is a follow-up after the live check (#7), listed under "What remains". | existing |
+| 5 | Reference featlas#9 | Spec README, library guide, CLI reference and this report link it. | — |
+| 6 | Copy the 0.2.0 text if its licence allows | **Stopped, not copied.** The vendored bundle (`spec/feature-engineering-spec-v0.2.0/`) states no licence or copyright anywhere (README, MANIFEST, docs), and this repo's README says the vendored spec "keeps its own terms", without saying what they are. The repo's Apache-2.0 licence does not clearly cover it. See question 9. | — |
+| 7 | Allow recovered features as drafts | `draft_features` (schema and model): only `id` and `missing` are required, plus an optional partial `definition` and `imported_from`. Drafts validate loosely: an info diagnostic lists what's missing, and a warning names fields that are neither recovered nor listed. Feature sets and training sets may list a draft (warning). **Planning refuses** any deployment that publishes one (`DRAFT_FEATURE_NOT_PLANNABLE`, naming the draft and what's missing), so `generate` refuses too, and Databricks training-set code lists the draft as its reason. Drafts are a separate collection rather than a status on `features`, so the complete feature contract stays strict. | `core/tests/draft_features.rs`; `api/tests/databricks_codegen.rs` (refusal and training-set reason) |
+| 8 | Drafter in Rust behind a recovered-objects format | **Format done:** `featlas.recovered/v1` (`featlas_core::recovered`), with a JSON Schema generated from the Rust types and published at `spec/fe-atlas-0.3.0/recovered-objects.schema.json`. `featlas-reverse draft --recovered` writes it (`examples/reverse/generated/recovered.json`) and the core checks it. **Drafter partly ported** (`featlas_core::drafter`): names, type mapping, the assumptions/questions report, decisions, and source drafting. `draft.py` now calls these, and regenerating the reverse example gives byte-identical output. The rest is listed below. | `core/tests/recovered.rs` (including the Rust `source()` reproducing the committed Python draft), `python/tests/test_reverse_recovered.py`, existing `test_reverse.py` |
 
 ## Reverse engineering readiness
 
@@ -169,6 +181,7 @@ for you (question 7).
 
 ### Should it move to Rust?
 
+Agreed with the owner, and started in round 3 (format defined, drafter partly ported).
 Recommendation: **split it, rather than move it all.**
 
 * Move the **drafting** (turning recovered facts into spec objects, the decisions and the
@@ -184,9 +197,11 @@ Recommendation: **split it, rather than move it all.**
 
 ### Suggested follow-up issues (not opened)
 
-1. **Recovered-objects format and Rust drafter**: define the tool-neutral intermediate JSON
-   (with `imported_from` and confidence); port `draft.py` to `featlas_core`; keep Python as an
-   extractor.
+1. **Finish the Rust drafter** (format already defined): port the rest of `draft_spec` to
+   `featlas_core::drafter` so it drafts a whole project from `featlas.recovered/v1`: population
+   and availability decisions, dimension joins to relationships, features from query outputs
+   (aggregate, recency, lookup, expression, per-output windows and filters), feature set,
+   consumer, acceptance suite and deployment. Then `draft.py` becomes a thin caller.
 2. **Drafter: persisted joins and origin objects**: emit `persisted_join` sources and
    `{source, column}` origins when targeting Feature Views; fill `imported_from`.
 3. **Extractor: Python feature code and notebooks**: `fe.create_feature`, `Feature(...)`,
@@ -209,10 +224,16 @@ Recommendation: **split it, rather than move it all.**
   represent, so the adapter correctly keeps those features on the feature table and says why. The
   persisted-join example is the one that maps.
 * **Training sets beyond Feature Views**: code is generated only when every feature is a Feature
-  View and there is one label. Mixing features that stay on a feature table (`FeatureLookup`) is
-  not generated. The core does not compute training-set values itself (no local evaluator for a
+  View and there is one label (owner decision). The mixed form with `FeatureLookup` for features
+  that stay on a feature table is a **follow-up after the live check (#7)**.
+* **Drafter port**: the orchestration of `draft_spec` is still Python (see follow-up 1 below);
+  the drafter does not yet read recovered `feature_views` or `training_sets` (no extractor writes
+  them yet).
+* **0.2.0 normative text**: not copied into an FE Atlas document until its licence is known
+  (question 9). The core does not compute training-set values itself (no local evaluator for a
   whole training set yet); each feature is already tested by its own cases.
-* **Persisted joins**: only joins from the base table (a star), not chains. The `SELECT` doesn't
+* **Persisted joins**: only joins from the base table (a star), not chains (owner decision; chains
+  are a later extension). The `SELECT` doesn't
   check "more than one match", unmatched-row errors or the joined table's availability time; those
   come back as notes.
 * **Reading a workspace (#87), publishing behind approvals (#88)**: outside FE Atlas; it never
@@ -220,29 +241,17 @@ Recommendation: **split it, rather than move it all.**
 * **Other platforms (#90)**: the core has no Databricks or tool code; Feast exists as a second
   adapter.
 
-## Round 1 questions: answered
+## Questions answered so far
 
-All seven were answered (see the table above).
+Round 1's seven questions and round 2's eight were all answered (see the round 2 and round 3
+tables).
 
-## New questions for you (the owner)
+## Open questions for you (the owner)
 
-1. **Project digest and version.** The project-level identity digest includes `spec_version`, so
-   upgrading a document changes that one digest (feature, source, feature-set and consumer
-   identities don't change). Keep it, or leave the version out of the digest?
-2. **Severity split.** Provenance problems are warnings (as you asked). Broken persisted joins and
-   training-set problems, including leakage, are **errors**, because generated code would be
-   wrong. Is that the split you want?
-3. **Persisted joins.** Only joins from the base table are supported (no chains such as orders →
-   customers → regions). Enough for now?
-4. **Training sets on Databricks.** Code only when all features are Feature Views and there is a
-   single label. Should FE Atlas also generate the mixed form (Feature Views plus feature-table
-   lookups), once it can be checked on a live workspace?
-5. **The GitHub issue** above: shall I (or the parent session) file it?
-6. **The normative text.** 0.3.0 reuses the 0.2.0 specification text by reference and adds its own
-   rules. Do you want the 0.2.0 text copied into an FE Atlas-owned document (after checking its
-   licence), or is the reference enough?
-7. **Required fields from 0.2.0.** Should recovered features be allowed with parts of their
-   contract unknown (for example a `draft`/`incomplete` status that validates loosely and is never
-   planned or generated), or must importers always produce complete features?
-8. **Reverse engineering in Rust.** Do you agree with the split above (drafter in Rust, extractors
-   pluggable and allowed in Python)?
+9. **Licence of the 0.2.0 text.** Where does the vendored Feature Engineering Specification 0.2.0
+   come from, and under what terms? If you wrote it (or it is yours to license), a line in its
+   README such as "Licensed under Apache-2.0 as part of FE Atlas" would let it be copied into the
+   FE Atlas 0.3.0 document with attribution. Until then 0.3.0 refers to it.
+10. **Drafts in tests.** Acceptance cases still need complete features; a case for a draft is an
+    error. Should drafts also be allowed to carry recovered example rows (to become cases once
+    completed), or is that the importer's report's job?

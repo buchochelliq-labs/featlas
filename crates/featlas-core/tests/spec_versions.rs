@@ -33,6 +33,8 @@ fn every_0_2_0_example_reads_unchanged_and_upgrades_to_0_3_0_with_the_same_featu
         );
         assert_eq!(a.sources, b.sources, "{name}");
         assert_eq!(a.feature_sets, b.feature_sets, "{name}");
+        // Deliberate (owner decision): the project digest includes spec_version.
+        assert_ne!(a.logical_project, b.logical_project, "{name}: an upgraded document is a different document");
     }
 }
 

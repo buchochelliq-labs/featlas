@@ -14,3 +14,6 @@ and how to upgrade a 0.2.0 document: [`spec/fe-atlas-0.3.0/README.md`](https://g
   model types (`featlas_core::model`, which derive `schemars::JsonSchema`) and that every example
   validates against it.
 * Upgrade: `fe-spec upgrade old.yaml --out new.yaml`.
+* Reverse engineering: extractors write recovered objects (`featlas.recovered/v1`), schema
+  [`spec/fe-atlas-0.3.0/recovered-objects.schema.json`](https://github.com/buchochelliq-labs/featlas/blob/main/spec/fe-atlas-0.3.0/recovered-objects.schema.json),
+  generated from `featlas_core::recovered` (a test checks the published file).

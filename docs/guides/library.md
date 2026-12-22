@@ -46,7 +46,7 @@ let report = emit::check_model(&project);          // validate an in-memory mode
 * `emit::to_yaml` / `to_json` write a document that reads back to an equal `Project` with the
   same logical identities (tested for every example).
 * Treat written YAML as **generated**: comments and hand formatting are not kept. Keeping hand
-  edits is planned for later.
+  edits is tracked in [featlas#9](https://github.com/buchochelliq-labs/featlas/issues/9).
 * Diagnostic `path`s are JSON pointers into the model (`/training_sets/0/spine/labels/0`), so an
   editor can point at its own object; `location` is the line/column in the text validated.
 * The JSON Schema of the document is `spec/fe-atlas-0.3.0/schema.json`; the model types derive
