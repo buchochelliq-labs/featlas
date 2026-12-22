@@ -195,6 +195,12 @@ fn a_draft_carries_recovered_example_rows_and_still_validates() {
     assert!(r.passed(), "{:#?}", r.diagnostics);
     let (again, _) = load_project(to_yaml(&p).as_bytes(), Format::Yaml);
     assert_eq!(again.unwrap().project, p, "examples round-trip");
+    let u = r
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "DRAFT_EXAMPLES_UNVERIFIED")
+        .expect("marked unverified");
+    assert!(u.path == "/draft_features/0/examples" && u.message.contains("1 unverified example"));
     // Examples are never executed while the feature is a draft.
     let s = run_suites(&p, None, &Default::default(), false);
     assert!(s

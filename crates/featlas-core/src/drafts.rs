@@ -112,6 +112,13 @@ pub fn draft_diagnostics(p: &Project) -> Vec<Diagnostic> {
             );
         }
         out.extend(example_diagnostics(p, &base, d));
+        if !d.examples.is_empty() {
+            out.push(
+                Diagnostic::new("DRAFT_EXAMPLES_UNVERIFIED", Stage::References, RULE, format!("{base}/examples"), format!("{} has {} unverified example(s): recovered from the existing system, never executed; they become acceptance cases when the draft is completed", d.id, d.examples.len()))
+                    .info()
+                    .related([d.id.clone()]),
+            );
+        }
         out.push(
             Diagnostic::new("DRAFT_FEATURE", Stage::References, RULE, base.clone(), format!("{} is a draft feature: it is not planned or generated until completed. Missing: {}", d.id, d.missing.join("; ")))
                 .info()

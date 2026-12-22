@@ -405,9 +405,10 @@ draft_features:
   definition: {transform: {kind: aggregate, operation: mean}}
 ```
 
-A draft may carry `examples`: rows recovered with it (an `as_of`, input `source_rows` by source,
+A draft may carry `examples`: **unverified** rows recovered with it (an `as_of`, input `source_rows` by source,
 optional `population_rows` and `coverage`, and the `expected` rows the existing system produced,
-with an optional `state`, `ok` by default). They are never executed while the feature is a draft.
+with an optional `state`, `ok` by default). They are never executed while the feature is a draft,
+and validation reports them as unverified (`DRAFT_EXAMPLES_UNVERIFIED`, info).
 When the draft is completed (`featlas_core::drafts::complete_draft`, or `complete_draft` in the
 API), the draft is replaced by the completed feature and its examples become an acceptance suite
 `<draft>_recovered` whose cases use the existing system's outputs as expected values.

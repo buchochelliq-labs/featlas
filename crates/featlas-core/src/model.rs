@@ -1504,8 +1504,9 @@ pub struct DraftFeature {
     /// The parts recovered so far, in the shape of a feature (any subset of its fields).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<Map<String, Value>>,
-    /// Example rows recovered with the draft (inputs and the existing system's output). Never
-    /// executed while the feature is a draft; they become acceptance cases when it is completed.
+    /// Unverified example rows recovered with the draft (inputs and the existing system's
+    /// output). Never executed while the feature is a draft; they become acceptance cases (and
+    /// so are verified) when it is completed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub examples: Vec<DraftExample>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

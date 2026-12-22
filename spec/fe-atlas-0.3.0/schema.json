@@ -4923,7 +4923,7 @@
           "items": {
             "$ref": "#/$defs/draftExample"
           },
-          "description": "Example rows recovered with the draft (inputs and the existing system's output). Never executed while a draft; they become acceptance cases when the feature is completed."
+          "description": "Unverified example rows recovered with the draft (inputs and the existing system's output). Never executed while a draft; they become acceptance cases, and so are verified, when the feature is completed."
         },
         "imported_from": {
           "$ref": "#/$defs/importedFrom"
@@ -4940,7 +4940,7 @@
     },
     "draftExample": {
       "type": "object",
-      "description": "One recovered example of a draft feature.",
+      "description": "One unverified recovered example of a draft feature.",
       "properties": {
         "description": {
           "type": "string",
