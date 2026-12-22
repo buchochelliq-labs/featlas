@@ -103,3 +103,34 @@ fn a_negative_offset_would_read_the_future_and_is_rejected() {
     p.features[0].time.window.offset_seconds = -60;
     assert!(!check_model(&p).passed());
 }
+
+#[test]
+fn a_profile_supplied_offset_can_be_overridden_back_to_zero_and_survives_a_round_trip() {
+    use featlas_core::emit::{to_value, to_yaml};
+    use featlas_core::load::load_project;
+    use featlas_core::parse::Format;
+    let mut doc = to_value(&example());
+    doc["profiles"] = serde_json::json!({"previous_day": {"applies_to": "features", "values": {"time": {"window": {"offset_seconds": 86400}}}}});
+    for f in doc["features"].as_array_mut().unwrap() {
+        f["profile"] = serde_json::json!("previous_day");
+        // The object's own history wins over a profile, so it must cover lookback + offset.
+        f["history"]["required_seconds"] = serde_json::json!(691200);
+    }
+    doc["features"][0]["time"]["window"]["offset_seconds"] = serde_json::json!(0);
+    let (loaded, report) = load_project(
+        serde_json::to_string(&doc).unwrap().as_bytes(),
+        Format::Json,
+    );
+    assert!(report.passed(), "{:#?}", report.diagnostics);
+    let p = loaded.unwrap().project;
+    assert_eq!(
+        (
+            p.features[0].time.window.offset_seconds,
+            p.features[1].time.window.offset_seconds
+        ),
+        (0, 86400)
+    );
+    let (again, report) = load_project(to_yaml(&p).as_bytes(), Format::Yaml);
+    assert!(report.passed(), "{:#?}", report.diagnostics);
+    assert_eq!(again.unwrap().project, p);
+}
