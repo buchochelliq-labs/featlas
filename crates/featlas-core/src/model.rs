@@ -220,6 +220,33 @@ pub struct UpstreamColumn {
 pub struct SourceColumnRef {
     pub source: String,
     pub column: String,
+    /// `copy` (default): the column holds that column's values. `computed`: it is derived from
+    /// that column (an aggregate, a forward-looking label, ...). Lineage follows both; the
+    /// label-leakage check follows only copies.
+    #[serde(default, skip_serializing_if = "Derivation::is_copy")]
+    pub derivation: Derivation,
+}
+
+impl SourceColumnRef {
+    /// A column copied from `source.column`.
+    pub fn copy(source: impl Into<String>, column: impl Into<String>) -> Self {
+        SourceColumnRef { source: source.into(), column: column.into(), derivation: Derivation::Copy }
+    }
+}
+
+/// How a column relates to the declared column it comes from (0.3.0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Derivation {
+    #[default]
+    Copy,
+    Computed,
+}
+
+impl Derivation {
+    pub fn is_copy(&self) -> bool {
+        *self == Derivation::Copy
+    }
 }
 
 /// Where a source column comes from: a declared source's column (0.3.0) or external text.

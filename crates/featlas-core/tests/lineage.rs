@@ -101,14 +101,10 @@ fn origins_naming_undeclared_sources_or_columns_are_warnings_with_paths() {
         .iter_mut()
         .find(|s| s.id == "customer_orders")
         .unwrap();
-    co.lineage.upstream_columns[3].origin = Origin::Column(SourceColumnRef {
-        source: "nowhere".into(),
-        column: "amount".into(),
-    });
-    co.lineage.upstream_columns[4].origin = Origin::Column(SourceColumnRef {
-        source: "customers".into(),
-        column: "segmnt".into(),
-    });
+    co.lineage.upstream_columns[3].origin =
+        Origin::Column(SourceColumnRef::copy("nowhere", "amount"));
+    co.lineage.upstream_columns[4].origin =
+        Origin::Column(SourceColumnRef::copy("customers", "segmnt"));
     let d = lineage_diagnostics(&p);
     let find = |code: &str| {
         d.iter()
@@ -200,7 +196,14 @@ fn build_provenance_is_metadata_and_does_not_change_identities() {
     use featlas_core::canon::logical_identities;
     let p = example();
     let mut q = p.clone();
-    let b = q.sources.iter_mut().find(|s| s.id == "customer_orders").unwrap().build.as_mut().unwrap();
+    let b = q
+        .sources
+        .iter_mut()
+        .find(|s| s.id == "customer_orders")
+        .unwrap()
+        .build
+        .as_mut()
+        .unwrap();
     b.reference = Some("models/renamed".into());
     b.depends_on.push("models/other".into());
     let (a, b) = (logical_identities(&p), logical_identities(&q));

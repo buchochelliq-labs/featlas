@@ -4664,6 +4664,13 @@
         "column": {
           "$ref": "#/$defs/columnName",
           "description": "Declared column of that source."
+        },
+        "derivation": {
+          "enum": [
+            "copy",
+            "computed"
+          ],
+          "description": "copy (default): the column holds that column's values. computed: it is derived from that column (an aggregate, a forward-looking label, ...). Lineage follows both; the label-leakage check follows only copies."
         }
       },
       "required": [
