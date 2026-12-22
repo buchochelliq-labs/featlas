@@ -202,6 +202,7 @@ pub fn semantic_diagnostics(p: &Project) -> Vec<Diagnostic> {
         check_deployment(&mut c, i, d);
     }
     check_suites(&mut c);
+    c.out.extend(crate::lineage::lineage_diagnostics(p));
     c.out
 }
 

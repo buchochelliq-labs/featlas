@@ -17,6 +17,7 @@ pub mod eval;
 pub mod expr;
 pub mod fixtures;
 pub mod label;
+pub mod lineage;
 pub mod load;
 pub mod migration;
 pub mod model;

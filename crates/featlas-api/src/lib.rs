@@ -156,7 +156,8 @@ pub fn explain(bytes: &[u8], format: Format, feature: &str) -> ApiResult {
         .cloned();
     Ok(envelope(
         "explain",
-        json!({"feature": f, "fingerprint": fp, "sources": featlas_core::validate::feature_sources(&l.project, feature)}),
+        json!({"feature": f, "fingerprint": fp, "sources": featlas_core::validate::feature_sources(&l.project, feature),
+            "lineage": featlas_core::lineage::feature_lineage(&l.project, feature)}),
     ))
 }
 

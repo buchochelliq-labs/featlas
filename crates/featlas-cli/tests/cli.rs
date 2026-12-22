@@ -354,3 +354,15 @@ fn text_output_is_plain_when_piped() {
         "{out}"
     );
 }
+
+#[test]
+fn explain_shows_lineage_through_a_persisted_join_back_to_the_original_sources() {
+    let file = root().join("examples/persisted_join/customer_orders.yaml").to_string_lossy().to_string();
+    let (code, out) = run(&["explain", &file, "--feature", "customer.business_amount_7d", "--format", "json"]);
+    assert_eq!(code, 0, "{out}");
+    let v = json_of(&out);
+    assert_eq!(v["source_lineage"]["original_sources"], json!(["customers", "orders"]));
+    let text = v["explanation"].as_array().unwrap().iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n");
+    assert!(text.contains("customer_orders.customer_segment <- customers.segment"), "{text}");
+    assert!(text.contains("dbt model customer_orders"), "{text}");
+}
