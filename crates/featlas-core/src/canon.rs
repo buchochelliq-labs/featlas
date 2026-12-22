@@ -27,7 +27,8 @@ use std::collections::BTreeMap;
 pub const CANON_VERSION: &str = "featlas-canon/1";
 
 /// Keys removed at every depth by the semantic projection: documentation only.
-const DOC_KEYS: &[&str] = &["description", "extensions"];
+// `build` (spec 0.3.0) is provenance metadata: how a table is built, not what it means.
+const DOC_KEYS: &[&str] = &["description", "extensions", "build"];
 /// Keys removed from the top level of a logical object: discovery/ownership metadata.
 const TOP_DOC_KEYS: &[&str] = &["name", "owner", "owners", "tags", "status", "acceptance"];
 

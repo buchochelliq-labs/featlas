@@ -190,3 +190,16 @@ fn the_core_and_its_schema_do_not_mention_any_build_tool() {
     }
     assert!(hits.is_empty(), "{hits:?}");
 }
+
+#[test]
+fn build_provenance_is_metadata_and_does_not_change_identities() {
+    use featlas_core::canon::logical_identities;
+    let p = example();
+    let mut q = p.clone();
+    let b = q.sources.iter_mut().find(|s| s.id == "customer_orders").unwrap().build.as_mut().unwrap();
+    b.reference = "models/renamed".into();
+    b.depends_on.push("models/other".into());
+    let (a, b) = (logical_identities(&p), logical_identities(&q));
+    assert_eq!(a.sources, b.sources);
+    assert_eq!(a.features, b.features);
+}
