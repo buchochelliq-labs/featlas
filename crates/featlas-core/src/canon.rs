@@ -31,7 +31,7 @@ pub const CANON_VERSION: &str = "featlas-canon/1";
 // where a definition was imported from, not what it means; `lifecycle` too.
 const DOC_KEYS: &[&str] = &["description", "extensions", "build", "imported_from", "lifecycle"];
 /// Keys removed from the top level of a logical object: discovery/ownership metadata.
-const TOP_DOC_KEYS: &[&str] = &["name", "owner", "owners", "tags", "status", "acceptance"];
+const TOP_DOC_KEYS: &[&str] = &["name", "owner", "owners", "tags", "status", "acceptance", "profile"];
 
 pub fn canonical_json(v: &Value) -> String {
     let mut out = String::new();
