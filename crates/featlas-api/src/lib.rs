@@ -410,6 +410,12 @@ pub fn generate(
                 let fv = databricks::feature_views(plan, &fs.id)
                     .map_err(|m| ApiError::new("LOWERING_FAILED", m, Value::Null))?;
                 files.insert(format!("{dir}/feature_views.json"), serde_json::to_string_pretty(&fv).unwrap());
+                // Feature Views register next to the feature set's output table by default.
+                let ns = plan.bindings.outputs.iter().find(|t| t.feature_set == fs.id).map(|t| serde_json::to_value(&t.location).unwrap_or_default()).unwrap_or_default();
+                let part = |i: usize| ns["namespace"].get(i).and_then(Value::as_str).unwrap_or("main").to_string();
+                let py = featlas_adapters::databricks_fv_code::render(&fv, &part(0), &part(1))
+                    .map_err(|m| ApiError::new("LOWERING_FAILED", m, Value::Null))?;
+                files.insert(format!("{dir}/create_features.py"), py);
                 feature_views.insert(fs.id.clone(), fv);
             }
         }
