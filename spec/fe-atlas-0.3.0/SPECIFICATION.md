@@ -431,7 +431,20 @@ sources:
   quality: {max_lateness_seconds: 3600}   # overrides one value; the rest comes from the profile
 ```
 
-**FEA-PROF-001** (errors): a named profile exists and applies to the object's collection.
+To keep a field at its default although the profile supplies it (an empty list, no value),
+the object lists it under `profile_unset`, as dotted paths; FE Atlas writes this itself when
+needed, so an override such as `labels: []` survives being written and read again:
+
+```yaml
+training_sets:
+- id: scoring_spine
+  profile: labelled_spine        # supplies spine.labels: [churned]
+  profile_unset: [spine.labels]  # this one has no label
+```
+
+**FEA-PROF-001** (errors): a named profile exists and applies to the object's collection (a
+document without a `profiles` map has none, so any `profile` name is an error), and
+`profile_unset` is a list of paths on an object that names a profile.
 Profiles are expanded when a document is read, before schema validation, so every check, plan
 and identity sees complete objects: how a document is written never changes identities, and the
 `profile` name itself is metadata. FE Atlas writes documents compacted again (each object keeps

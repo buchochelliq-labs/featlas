@@ -14,14 +14,34 @@
 //! the fields the object does not set (maps merge recursively, lists and scalars replace), before
 //! schema validation, so everything downstream sees complete objects and identities do not depend
 //! on how a document was written. Writing ([`compact`], used by `crate::emit`) removes the
-//! fields equal to the profile again. A profile name must exist and apply to the object's
-//! collection (errors at `/<collection>/<i>/profile`).
+//! fields equal to the profile again, and lists under `profile_unset` the fields an object
+//! leaves at their default although its profile supplies them (an empty list, no value: such a
+//! field is not written at all, so the profile's value would otherwise come back on the next
+//! read). A profile name must exist (an absent `profiles` map counts as empty) and apply to the
+//! object's collection (errors at `/<collection>/<i>/profile`).
 
 use crate::diag::{Diagnostic, Stage};
 use crate::model::ProfileTarget;
 use serde_json::{Map, Value};
 
 const RULE: &str = "FEA-PROF-001";
+
+/// Key listing, as dotted paths (`spine.labels`), the fields an object leaves at their default
+/// although its profile supplies them. Written by [`compact`], consumed by [`expand`].
+pub const UNSET: &str = "profile_unset";
+
+fn remove_path(obj: &mut Map<String, Value>, path: &str) {
+    match path.split_once('.') {
+        None => {
+            obj.remove(path);
+        }
+        Some((head, rest)) => {
+            if let Some(Value::Object(inner)) = obj.get_mut(head) {
+                remove_path(inner, rest);
+            }
+        }
+    }
+}
 
 fn merge(base: &Map<String, Value>, own: &Map<String, Value>) -> Map<String, Value> {
     let mut out = base.clone();
@@ -49,17 +69,19 @@ fn merge(base: &Map<String, Value>, own: &Map<String, Value>) -> Map<String, Val
 /// only where its profile resolves.
 pub fn expand(doc: &mut Value) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let Some(profiles) = doc.get("profiles").cloned() else {
-        return out;
-    };
-    let Some(profiles) = profiles.as_object() else {
-        return vec![Diagnostic::new(
-            "PROFILE_INVALID",
-            Stage::Schema,
-            RULE,
-            "/profiles",
-            "profiles must be a map of name to {applies_to, values}",
-        )];
+    // An absent profiles map is an empty one: names on objects must still resolve.
+    let profiles = match doc.get("profiles") {
+        None => Map::new(),
+        Some(Value::Object(m)) => m.clone(),
+        Some(_) => {
+            return vec![Diagnostic::new(
+                "PROFILE_INVALID",
+                Stage::Schema,
+                RULE,
+                "/profiles",
+                "profiles must be a map of name to {applies_to, values}",
+            )]
+        }
     };
     for (coll, _) in ProfileTarget::ALL {
         let Some(items) = doc.get_mut(coll).and_then(Value::as_array_mut) else {
@@ -69,14 +91,42 @@ pub fn expand(doc: &mut Value) -> Vec<Diagnostic> {
             let Some(obj) = item.as_object_mut() else {
                 continue;
             };
+            let unset = obj.remove(UNSET);
             let Some(name) = obj
                 .get("profile")
                 .and_then(Value::as_str)
                 .map(str::to_string)
             else {
+                if unset.is_some() {
+                    out.push(Diagnostic::new(
+                        "PROFILE_INVALID",
+                        Stage::Schema,
+                        RULE,
+                        format!("/{coll}/{i}/{UNSET}"),
+                        format!("{UNSET} needs a profile on the same object"),
+                    ));
+                }
                 continue;
             };
             let path = format!("/{coll}/{i}/profile");
+            let unset: Vec<String> = match unset {
+                None => Vec::new(),
+                Some(Value::Array(a)) if a.iter().all(Value::is_string) => a
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect(),
+                Some(_) => {
+                    out.push(Diagnostic::new(
+                        "PROFILE_INVALID",
+                        Stage::Schema,
+                        RULE,
+                        format!("/{coll}/{i}/{UNSET}"),
+                        format!("{UNSET} must be a list of dotted field paths"),
+                    ));
+                    continue;
+                }
+            };
             let Some(profile) = profiles.get(&name) else {
                 out.push(Diagnostic::new(
                     "PROFILE_UNKNOWN",
@@ -114,18 +164,37 @@ pub fn expand(doc: &mut Value) -> Vec<Diagnostic> {
                 continue;
             };
             *obj = merge(values, obj);
+            // Fields the object leaves at their default instead of inheriting.
+            for p in &unset {
+                remove_path(obj, p);
+            }
         }
     }
     out
 }
 
-/// Remove from `own` everything equal to `base` (recursively for maps).
-fn prune(own: &mut Map<String, Value>, base: &Map<String, Value>) {
+/// Remove from `own` everything equal to `base` (recursively for maps), and record in `unset`
+/// the paths `base` supplies that `own` leaves at their default (absent when serialised).
+fn prune(
+    own: &mut Map<String, Value>,
+    base: &Map<String, Value>,
+    prefix: &str,
+    unset: &mut Vec<String>,
+) {
     for (k, b) in base {
+        let path = if prefix.is_empty() {
+            k.clone()
+        } else {
+            format!("{prefix}.{k}")
+        };
         let remove = match (own.get_mut(k), b) {
+            (None, _) => {
+                unset.push(path);
+                false
+            }
             (Some(v), b) if v == b => true,
             (Some(Value::Object(o)), Value::Object(bm)) => {
-                prune(o, bm);
+                prune(o, bm, &path, unset);
                 o.is_empty()
             }
             _ => false,
@@ -137,7 +206,8 @@ fn prune(own: &mut Map<String, Value>, base: &Map<String, Value>) {
 }
 
 /// The inverse of [`expand`] on a fully expanded document value: drop every field an object's
-/// profile supplies with the same value.
+/// profile supplies with the same value, and list under `profile_unset` the fields the profile
+/// supplies that the object leaves at their default.
 pub fn compact(doc: &mut Value) {
     let Some(profiles) = doc.get("profiles").and_then(Value::as_object).cloned() else {
         return;
@@ -162,9 +232,16 @@ pub fn compact(doc: &mut Value) {
                 continue;
             };
             let keep_id = obj.get("id").cloned();
-            prune(obj, &values);
+            let mut unset = Vec::new();
+            prune(obj, &values, "", &mut unset);
             if let (Some(id), false) = (keep_id, obj.contains_key("id")) {
                 obj.insert("id".into(), id);
+            }
+            if !unset.is_empty() {
+                obj.insert(
+                    UNSET.into(),
+                    Value::Array(unset.into_iter().map(Value::String).collect()),
+                );
             }
         }
     }
