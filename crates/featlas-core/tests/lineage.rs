@@ -181,12 +181,16 @@ fn the_core_and_its_schema_do_not_mention_any_build_tool() {
             hits.push(p.display().to_string());
         }
     }
-    if std::fs::read_to_string(root().join("spec/fe-atlas-0.3.0/schema.json"))
-        .unwrap()
-        .to_lowercase()
-        .contains("dbt")
-    {
-        hits.push("spec/fe-atlas-0.3.0/schema.json".into());
+    // The 0.3.0 spec documents and schemas (published as the core spec).
+    for e in std::fs::read_dir(root().join("spec/fe-atlas-0.3.0")).unwrap() {
+        let p = e.unwrap().path();
+        if std::fs::read_to_string(&p)
+            .unwrap()
+            .to_lowercase()
+            .contains("dbt")
+        {
+            hits.push(p.display().to_string());
+        }
     }
     assert!(hits.is_empty(), "{hits:?}");
 }
