@@ -1,9 +1,9 @@
 # Derived from spec/feature-engineering-spec-v0.2.0/examples/04_fitted_and_custom_contracts.yaml by projects/derive.py.
-# Only deployment adapter pins/local output formats differ (05 also gains lookup_prod); logical contracts are unchanged.
+# Upgraded to FE Atlas spec 0.3.0 (spec_version only). Only deployment adapter pins/local output formats differ (05 also gains lookup_prod); logical contracts are unchanged.
 # Live variant: Unity Catalog namespace example_catalog -> featlas (deployment bindings only).
 # Complete FeatureEngineeringProject, specification 0.2.0.
 # Synthetic contracts only; no adapters are installed or resources provisioned.
-spec_version: 0.2.0
+spec_version: 0.3.0
 kind: FeatureEngineeringProject
 metadata:
   id: fitted_contract_example

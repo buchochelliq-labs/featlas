@@ -78,6 +78,15 @@ FAILED: bad.yaml (parse=failed, schema=not_evaluated, references=not_evaluated);
 
 Exit code 1.
 
+## upgrade
+
+```sh
+fe-spec upgrade OLD.yaml --out NEW.yaml   # or omit --out to print
+```
+
+Rewrites a document at the current spec version (0.3.0). Only `spec_version` changes; feature,
+source and feature-set identities stay the same. Comments and hand formatting are not kept ([featlas#9](https://github.com/buchochelliq-labs/featlas/issues/9)).
+
 ## explain
 
 ```text

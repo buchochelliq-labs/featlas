@@ -70,6 +70,15 @@ checks it through the bindings.
 * Capability reports carry `project_file_sha256`, the deployment id/version and each adapter's
   `implementation_sha256`.
 
+## Spec version and the project digest
+
+The project-level logical digest includes `spec_version`; feature, source, relationship,
+feature-set and consumer identities do not. Upgrading a 0.2.0 document to 0.3.0 therefore
+changes the project digest and nothing else. This is deliberate: the upgraded document is read
+against a different schema and may use 0.3.0 fields, so it is a different document, while what
+each feature computes is unchanged. Metadata fields of 0.3.0 (`build`, `imported_from`) are left
+out of every identity, like descriptions and extensions.
+
 ## Versions are separate evidence (SEM-ID-004)
 
 `spec_version` versions the language; object `version` fields version meaning; compiler, runtime,

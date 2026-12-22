@@ -1,4 +1,4 @@
-"""Draft a featlas project (Feature Engineering Specification 0.2.0) from a feature table.
+"""Draft a featlas project (FE Atlas specification 0.3.0) from a feature table.
 
 Inputs: the legacy feature table's description, the SQL that builds it (analyzed by
 ``analyze.analyze_sql``), descriptions of the tables it reads, and ``decisions`` — answers to the
@@ -16,6 +16,7 @@ SEM-TEST-002), flagged as such.
 from __future__ import annotations
 
 import copy
+import json
 import re
 from typing import Any
 
@@ -65,47 +66,13 @@ def _decide(decisions: dict, path: str, default: Any, why: str, report: Report) 
     return cur
 
 
-def _source_columns(desc: dict, used: set[str]) -> list[dict]:
-    out = []
-    for c in desc["columns"]:
-        if c["name"] not in used:
-            continue
-        out.append({
-            "name": c["name"],
-            "type": describe.logical_type(c["type"]),
-            "description": c.get("comment") or f"{desc['table']}.{c['name']} (no column comment in the source table; review).",
-            "nullable": bool(c.get("nullable", True)),
-            "unit": c.get("tags", {}).get("unit"),
-            "classification": c.get("tags", {}).get("classification", "internal"),
-        })
-    return out
-
-
 def _source(sid: str, desc: dict, used: set[str], event_time: str, available: str, pk: list[str], earliest: str, owner: str) -> dict:
-    cols = _source_columns(desc, used | {event_time, available} | set(pk))
-    return {
-        "id": sid,
-        "version": "1.0.0",
-        "name": desc["table"],
-        "description": desc.get("comment") or f"Reverse-engineered binding of {desc['table']}.",
-        "owner": desc.get("owner") or owner,
-        "columns": cols,
-        "primary_key": pk,
-        "record_semantics": {"kind": "append_only", "duplicate_policy": "reject", "logical_key": pk},
-        "time": {"event_time": event_time, "available_time": available, "timezone": "UTC"},
-        "quality": {
-            "null_key_policy": "reject",
-            "invalid_row_policy": "reject",
-            "max_lateness_seconds": 86400,
-            "completeness": {"mode": "external_status", "description": "Completeness must be supplied by a source-status observation; an empty table proves no coverage."},
-        },
-        "retention": {"raw_seconds": 31536000, "revision_history_seconds": 31536000, "earliest_reproducible_at": earliest},
-        "lineage": {
-            "description": f"Physical table {desc['table']} read by the legacy feature code.",
-            "code": None,
-            "upstream_columns": [{"column": c["name"], "origin": f"{desc['table']}.{c['name']}", "description": c["description"]} for c in cols],
-        },
-    }
+    """The spec source for a table (drafted by the Rust core: ``featlas_core::drafter::source``)."""
+    from featlas import _native
+
+    request = {"sid": sid, "table": desc, "used": sorted(used), "event_time": event_time, "available": available,
+               "primary_key": pk, "earliest": earliest, "owner": owner}
+    return json.loads(_native.draft_source(json.dumps(request)))["source"]
 
 
 def _guess_available(desc: dict) -> str | None:
@@ -477,7 +444,7 @@ def draft_spec(target: dict, analysis: Analysis, sources: dict[str, dict], decis
     caps_extra = sorted({"core.as_of_join" if x["valid_time"] else "core.relationship_join" for x in dims if x.get("used")} - set(CORE_CAPS))
     feature_set = {"id": fs_id, "version": "1.0.0", "name": fs_id.replace("_", " ").capitalize(), "description": f"Reverse-engineered from {target['table']}.", "owner": owner, "entity": entity_id, "features": [{"id": f["id"], "version": "1.0.0"} for f in features], "publication": "atomic"}
     project = {
-        "spec_version": "0.2.0", "kind": "FeatureEngineeringProject",
+        "spec_version": "0.3.0", "kind": "FeatureEngineeringProject",
         "metadata": {"id": _ident(_decide(decisions, "project.id", f"{fs_id}_reverse", "Project id", r)), "name": f"{target['table']} (reverse-engineered)", "version": "0.1.0", "description": f"Specification drafted by featlas_reverse from {target['table']} and its code; review every assumption in the drafting report before marking it reviewed.", "owners": [owner], "status": "draft", "tags": ["reverse-engineered"]},
         "entities": [entity], "sources": srcs, "relationships": rels, "features": features, "feature_sets": [feature_set],
         "consumers": [_consumer(fs_id, entity_id, keys, owner)],

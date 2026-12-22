@@ -1,0 +1,79 @@
+{
+  "assumptions": [
+    {
+      "decision": "project.owner",
+      "value": "featlas.reverse-engineering",
+      "why": "Owner of the legacy table (or a placeholder)"
+    },
+    {
+      "decision": "source_ids.main.features.customer_orders",
+      "value": "customer_orders",
+      "why": "Logical source id from the table name"
+    },
+    {
+      "decision": "entity.id",
+      "value": "customer",
+      "why": "Entity named after its most specific key"
+    },
+    {
+      "decision": "entity.tenant_key",
+      "value": null,
+      "why": "Tenant key detected by name (null = single-tenant)"
+    },
+    {
+      "decision": "outputs.last_order_amount_7d",
+      "value": "legacy semantics",
+      "why": "Legacy MAX_BY/MIN_BY skips rows whose ordering value is null and picks an arbitrary row on ties; the spec lookup rejects both (NULL_ORDER_KEY, LOOKUP_TIE). Equal when the ordering column is non-null and unique per entity."
+    },
+    {
+      "decision": "source_ids.main.crm.customers",
+      "value": "customers",
+      "why": "Logical source id from the table name"
+    },
+    {
+      "decision": "project.id",
+      "value": "customer_order_features_reverse",
+      "why": "Project id"
+    },
+    {
+      "decision": "deployment.environment",
+      "value": "development",
+      "why": "Environment label"
+    }
+  ],
+  "questions": [],
+  "unsupported": [],
+  "mapping": {
+    "order_count_7d": {
+      "feature": "customer.order_count_7d",
+      "version": "1.0.0",
+      "legacy_sql": "COUNT(*) AS order_count_7d"
+    },
+    "order_amount_7d": {
+      "feature": "customer.order_amount_7d",
+      "version": "1.0.0",
+      "legacy_sql": "SUM(o.amount) AS order_amount_7d"
+    },
+    "business_amount_7d": {
+      "feature": "customer.business_amount_7d",
+      "version": "1.0.0",
+      "legacy_sql": "SUM(o.amount) FILTER(WHERE o.customer_segment = 'business') AS business_amount_7d"
+    },
+    "max_order_amount_7d": {
+      "feature": "customer.max_order_amount_7d",
+      "version": "1.0.0",
+      "legacy_sql": "MAX(o.amount) AS max_order_amount_7d"
+    },
+    "last_order_amount_7d": {
+      "feature": "customer.last_order_amount_7d",
+      "version": "1.0.0",
+      "legacy_sql": "MAX_BY(o.amount, o.ordered_at) AS last_order_amount_7d"
+    },
+    "customer_id": {
+      "entity_key": "customer_id"
+    },
+    "feature_ts": {
+      "as_of": true
+    }
+  }
+}

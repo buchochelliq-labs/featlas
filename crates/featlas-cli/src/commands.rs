@@ -159,6 +159,28 @@ pub fn hash(path: &Path) -> Result<ExitCode, String> {
     emit("hash", featlas_api::hash(&bytes, fmt_of(path)))
 }
 
+pub fn upgrade(path: &Path, out: Option<&Path>) -> Result<ExitCode, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    match featlas_api::upgrade(&bytes, fmt_of(path)) {
+        Ok(v) => {
+            let doc = v["document"].as_str().unwrap_or_default();
+            match out {
+                Some(o) => {
+                    std::fs::write(o, doc).map_err(|e| format!("{}: {e}", o.display()))?;
+                    eprintln!("{} -> {}: spec_version {} -> {}", path.display(), o.display(), v["from"].as_str().unwrap_or("?"), v["to"].as_str().unwrap_or("?"));
+                }
+                None => print!("{doc}"),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            print_json(&e.to_json());
+            Ok(ExitCode::from(1))
+        }
+    }
+}
+
 pub fn explain(path: &Path, feature: &str, format: OutFormat) -> Result<ExitCode, String> {
     let (l, _) = loaded!(path, format);
     let p = &l.project;
@@ -209,9 +231,21 @@ pub fn explain(path: &Path, feature: &str, format: OutFormat) -> Result<ExitCode
             e.source, e.column, e.roles
         ));
     }
+    let source_lineage = featlas_core::lineage::feature_lineage(p, &f.id);
+    for n in source_lineage.iter().flat_map(|l| &l.sources) {
+        let built = n.build.as_ref().map(|b| format!(" (built by {}{})", b.tool, b.reference.as_ref().map(|r| format!(" {r}")).unwrap_or_default())).unwrap_or_default();
+        let up = if n.upstream_sources.is_empty() { "original source".to_string() } else { format!("built from {}", n.upstream_sources.join(", ")) };
+        lines.push(format!("  source {}@{}{built}: {up}", n.source, n.version));
+        for c in n.columns.iter().filter(|c| c.source.is_some()) {
+            lines.push(format!("    {}.{} <- {}.{}", n.source, c.column, c.source.as_deref().unwrap_or_default(), c.source_column.as_deref().unwrap_or_default()));
+        }
+        if let Some(j) = &n.persisted_join {
+            lines.push(format!("    persisted join: base {} via {}", j.base, j.relationships.join(", ")));
+        }
+    }
     if format == OutFormat::Json {
         print_json(
-            &json!({"schema": CLI_SCHEMA, "command": "explain", "feature": f, "fingerprint": ids.features.get(&format!("{}@{}", f.id, f.version)), "explanation": lines}),
+            &json!({"schema": CLI_SCHEMA, "command": "explain", "feature": f, "fingerprint": ids.features.get(&format!("{}@{}", f.id, f.version)), "explanation": lines, "source_lineage": source_lineage}),
         );
     } else {
         let c = render::console();

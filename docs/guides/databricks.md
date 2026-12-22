@@ -11,8 +11,9 @@ unless you pass explicit publication flags.
     Live acceptance passed on **Databricks Free Edition (AWS, serverless)**, run 42771706619.
     **Azure Databricks has not been run.** Capabilities report `supported_native` only while the
     adapter sources equal a run pinned in the adapter lock; otherwise `unverified`. Scheduling is
-    generated (a paused job) but not observed, so `execution_ready` is `false`. Online serving and
-    Feature Views are not implemented. Details: [Status](../status.md).
+    generated (a paused job) but not observed, so `execution_ready` is `false`. Online serving is
+    generated but its visibility is not observed live; Feature Views are mapped per feature
+    (verified live) and `create_features.py` is generated. Details: [Status](../status.md).
 
 ## Adapter and configuration
 

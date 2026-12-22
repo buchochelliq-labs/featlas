@@ -13,6 +13,8 @@ rust-version = "1.85"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+# JSON Schema of the model types (checked against the published spec schema).
+schemars = { version = "1", default-features = false, features = ["derive", "std", "preserve_order"] }
 yaml-rust2 = "0.13"
 jsonschema = { version = "0.61", default-features = false }
 sha2 = "0.10"

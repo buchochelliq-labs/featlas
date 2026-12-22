@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--sql", required=True)
     d.add_argument("--source", action="append", default=[], help="source table description (JSON); repeatable")
     d.add_argument("--decisions", help="decisions JSON (answers to the report's questions)")
+    d.add_argument("--recovered", help="also write the recovered objects (featlas.recovered/v1) the core drafter reads")
     d.add_argument("--out", required=True, help="spec YAML to write")
     d.add_argument("--report", required=True, help="drafting report JSON to write")
     s = sub.add_parser("split-analyze", help="evaluate split strategies for a wide feature set")
@@ -65,7 +66,16 @@ def main(argv: list[str] | None = None) -> int:
 
         from .draft import draft_spec, to_yaml
 
-        out = draft_spec(describe.load(args.table), analyze_sql(Path(args.sql).read_text(encoding="utf-8")), {d["table"]: d for d in map(describe.load, args.source)}, _json(args.decisions) if args.decisions else {})
+        analysis = analyze_sql(Path(args.sql).read_text(encoding="utf-8"))
+        sources = {d["table"]: d for d in map(describe.load, args.source)}
+        decisions = _json(args.decisions) if args.decisions else {}
+        if args.recovered:
+            from . import recovered
+
+            rec = recovered.build(describe.load(args.table), analysis, sources, decisions, sql_location=args.sql)
+            recovered.check(rec)
+            Path(args.recovered).write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
+        out = draft_spec(describe.load(args.table), analysis, sources, decisions)
         Path(args.report).write_text(json.dumps(out["report"], indent=2) + "\n", encoding="utf-8")
         if out["project"] is None:
             print(f"Blocked: see questions in {args.report}", file=sys.stderr)

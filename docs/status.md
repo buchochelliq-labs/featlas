@@ -42,8 +42,7 @@ is silently emulated.
 | --- | --- | --- |
 | Databricks job scheduling (`core.scheduling`) | **Deployable, not yet observed.** The generated job (`databricks/job.yml`) is created through the Jobs API by the platform test; the run is blocked by a missing grant (`CREATE VOLUME` on `featlas.synthetic_raw`, for the wheel and project), so the check stays `unverified`. | `databricks.rs` `job_bundle`, `featlas_databricks/jobs.py`, [platform run 42993010899](evidence/databricks-live/platform-run-42993010899/RUN.md) |
 | Budget and retention on the target | **Done where measurable** (DECISIONS D13): `max_scan_bytes` and `max_output_rows` enforced by the host with explicit override; cost, memory and concurrency reported as not enforced by the host; retention preflight observed on Unity Catalog in runs 42816483568 and 42847828392 (unproven history reported as a warning). | `runner.py`, `test_local_delta_publication.py`, live suite |
-| Online store / Feature Serving, online publication | `unsupported` ("This adapter version provides no online_store role"; "Online publication is not implemented") | `databricks_caps.rs` |
-| Databricks Feature Views | Not used; `feature_api` must be `uc_feature_tables` | `databricks.rs` configuration schema |
+| Live registration of generated Feature Views (`create_features.py`) | Generated and checked locally against the live-verified builder (`tests/test_feature_view_code.py`); not yet run on a workspace | `databricks_fv_code.rs` |
 | Learned / custom transform execution | Unsupported by design: contracts are validated, never executed | DECISIONS D7, SEM-CUSTOM-001/002 |
 | Live failure/retry tests beyond the publication suite | Open | EVIDENCE milestone 5 |
 | ODCS import/validation | Not implemented; a prospective mapping only | [ODCS.md](ODCS.md) |

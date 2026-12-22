@@ -8,6 +8,8 @@
 
 pub mod databricks;
 pub mod databricks_caps;
+pub mod databricks_codegen;
+pub mod databricks_fv_code;
 pub mod feast;
 pub mod local;
 

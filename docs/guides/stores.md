@@ -55,6 +55,7 @@ Mapping rules (all must hold; each failure is listed in `reasons`):
 | Lookup ordered by the event time, one key | `Last` / `First`; ties: the spec fails, Feature Views pick one row (recorded assumption) |
 | Filter lowerable to SQL on the same input | `filter_condition` |
 | Entity keys not DATE/TIMESTAMP | Feature View entity restriction |
+| Empty-window value proven live: `count` with empty value 0; `sum`, `mean`, `max` and latest-value lookup with empty null | A Feature View returns 0 (Count) or null (Sum, Avg, Max, Last) for an empty window, as observed in platform run 42993010899. Any other declared empty value, an `error` policy, or `min` / earliest lookup (never observed empty) stays on the feature table, with the reason |
 
 Recency, derived expressions and custom/learned features never map. Feature states
 (`ok`/`empty`/...), quality policies and publication evidence are not represented by Feature
@@ -64,6 +65,37 @@ compares them with featlas' snapshot (`compare`); registering them in Unity Cata
 (`register`) is resource creation and needs authorization. The live platform suite runs this
 comparison (`tests/test_databricks_platform.py::test_feature_views_parity`); it passed in platform
 run 42993010899 on Databricks Free Edition with 0 mismatches.
+
+### Generated registration code (`create_features.py`)
+
+With `feature_api: feature_views`, `generate` also writes
+`databricks/<feature_set>/create_features.py`. It defines `create_features(fe=None, catalog=...,
+schema=...)`, which calls `fe.create_feature(...)` once per mapped feature (a `DeltaTableSource`
+with its `filter_condition`, an `AggregationFunction` with a `RollingWindow`, the entity keys and
+the timeseries column) and returns them by featlas feature id. Features that do not map are listed
+at the end of the file with their reasons. Importing the file does nothing; calling the function
+creates Unity Catalog objects. `tests/test_feature_view_code.py` checks that it builds the same
+definitions as `featlas_databricks.feature_views.build`; it has not yet been run on a workspace.
+
+### Joins: persist them first, then define Feature Views on the result
+
+Feature Views read one table, so a feature that needs a join is defined in two steps: the join is
+persisted into a table, and the features are windowed aggregations over that table. In spec
+0.3.0 the persisted table is a source with `persisted_join: {base, relationships}`, its columns
+name their origin (`origin: {source: customers, column: segment}`), and `build` records how the
+table is built (any tool). `generate` writes the join `SELECT` in Databricks SQL
+(`databricks/persisted_joins/<source>.sql`), and `fe-spec explain` shows lineage back through
+both steps. Worked example: `examples/persisted_join/` (built by its `build.py`).
+
+### Training sets (`databricks/training_sets/<id>.py`)
+
+A 0.3.0 training set (spine source, entity keys, timestamp column, labels, features) becomes a
+`create_training_set(features, fe=None, spark=None)` function that reads the spine table,
+renames its key and timestamp columns to the Feature Views' entity and timeseries columns, and
+calls `fe.create_training_set(df=..., features=[...], label=..., exclude_columns=[...])`. Code is
+written only when every feature is a Feature View, there is one label and the column names line
+up; otherwise `<id>.json` gives the reasons. Pass the features returned by `create_features()`.
+Not yet run on a live workspace.
 
 ## Online Feature Store and Feature Serving (role `online_store`)
 

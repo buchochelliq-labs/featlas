@@ -156,7 +156,8 @@ pub fn explain(bytes: &[u8], format: Format, feature: &str) -> ApiResult {
         .cloned();
     Ok(envelope(
         "explain",
-        json!({"feature": f, "fingerprint": fp, "sources": featlas_core::validate::feature_sources(&l.project, feature)}),
+        json!({"feature": f, "fingerprint": fp, "sources": featlas_core::validate::feature_sources(&l.project, feature),
+            "lineage": featlas_core::lineage::feature_lineage(&l.project, feature)}),
     ))
 }
 
@@ -406,10 +407,33 @@ pub fn generate(
             // feature_api: feature_views -> per-feature exact Feature View mapping.
             let api = plan.bindings.adapters.iter().find(|a| a.id == compute.id).and_then(|a| a.configuration.get("feature_api")).and_then(Value::as_str);
             if api == Some("feature_views") {
-                let fv = databricks::feature_views(plan, &fs.id)
+                let mut fv = databricks::feature_views(plan, &fs.id)
                     .map_err(|m| ApiError::new("LOWERING_FAILED", m, Value::Null))?;
+                // Only empty-window behaviour observed live may stay on Feature Views.
+                featlas_adapters::databricks_fv_code::restrict_to_proven_empty_windows(&mut fv);
                 files.insert(format!("{dir}/feature_views.json"), serde_json::to_string_pretty(&fv).unwrap());
+                // Feature Views register next to the feature set's output table by default.
+                let ns = plan.bindings.outputs.iter().find(|t| t.feature_set == fs.id).map(|t| serde_json::to_value(&t.location).unwrap_or_default()).unwrap_or_default();
+                let part = |i: usize| ns["namespace"].get(i).and_then(Value::as_str).unwrap_or("main").to_string();
+                let py = featlas_adapters::databricks_fv_code::render(&fv, &part(0), &part(1))
+                    .map_err(|m| ApiError::new("LOWERING_FAILED", m, Value::Null))?;
+                files.insert(format!("{dir}/create_features.py"), py);
                 feature_views.insert(fs.id.clone(), fv);
+            }
+        }
+        // 0.3.0: persisted-join SELECTs and training sets over the Feature Views above.
+        let (join_files, joins) = featlas_adapters::databricks_codegen::persisted_joins(&l.project, d);
+        if !join_files.is_empty() || joins["joins"].as_array().is_some_and(|j| !j.is_empty()) {
+            files.extend(join_files);
+            files.insert("databricks/persisted_joins.json".into(), serde_json::to_string_pretty(&joins).unwrap());
+        }
+        let mappings: Vec<&Value> = feature_views.values().collect();
+        for ts in &l.project.training_sets {
+            let (report, code) = featlas_adapters::databricks_codegen::training_set(&l.project, d, plan, ts, &mappings);
+            let base = format!("databricks/training_sets/{}", ts.id.replace(['/', '\\'], "_"));
+            files.insert(format!("{base}.json"), serde_json::to_string_pretty(&report).unwrap());
+            if let Some(code) = code {
+                files.insert(format!("{base}.py"), code);
             }
         }
         // Scheduled deployments: a paused Databricks job running every feature set (SEM-DEPLOY-003).
@@ -567,6 +591,78 @@ pub fn label_requests(bytes: &[u8], format: Format, consumer: &str, input: &Valu
 }
 
 /// Parse an untrusted JSON value under the restricted profile (duplicate keys rejected).
+/// Upgrade a document to the current spec version (0.3.0) and write it as YAML.
+pub fn upgrade(bytes: &[u8], format: Format) -> ApiResult {
+    let mut l = load(bytes, format)?;
+    let from = l.project.spec_version.clone();
+    featlas_core::spec::upgrade(&mut l.project);
+    Ok(envelope(
+        "upgrade",
+        json!({"from": from, "to": l.project.spec_version, "document": featlas_core::emit::to_yaml(&l.project)}),
+    ))
+}
+
+/// The platform-neutral join SELECT of a persisted-join source (logical names, ANSI quoting).
+pub fn persisted_join_sql(bytes: &[u8], format: Format, source: &str) -> ApiResult {
+    let l = load(bytes, format)?;
+    let j = featlas_core::join::plain_join_sql(&l.project, source)
+        .map_err(|m| ApiError::new("PERSISTED_JOIN_UNAVAILABLE", m, Value::Null))?;
+    Ok(envelope("persisted_join_sql", serde_json::to_value(j).unwrap()))
+}
+
+/// Replace a draft feature with its completed definition; its recovered examples become an
+/// acceptance suite. Returns the updated document (YAML) and its validation.
+pub fn complete_draft(bytes: &[u8], format: Format, feature: &Value) -> ApiResult {
+    let mut l = load_lenient(bytes, format)?;
+    let f: Feature = serde_json::from_value(feature.clone())
+        .map_err(|e| ApiError::new("FEATURE_INVALID", e.to_string(), Value::Null))?;
+    let suite = featlas_core::drafts::complete_draft(&mut l, f)
+        .map_err(|m| ApiError::new("DRAFT_NOT_COMPLETED", m, Value::Null))?;
+    let report = featlas_core::emit::check_model(&l);
+    Ok(envelope(
+        "complete_draft",
+        json!({"suite": suite, "passed": report.passed(), "diagnostics": report.diagnostics, "document": featlas_core::emit::to_yaml(&l)}),
+    ))
+}
+
+/// The model of a document that parses and matches the schema, even if semantic checks fail.
+fn load_lenient(bytes: &[u8], format: Format) -> Result<Project, ApiError> {
+    let (loaded, report) = load_project(bytes, format);
+    loaded.map(|l| l.project).ok_or_else(|| {
+        ApiError::new("LOAD_FAILED", "The document does not parse or match the schema", serde_json::to_value(&report.diagnostics).unwrap())
+    })
+}
+
+/// Check recovered objects (`featlas.recovered/v1`) from a reverse-engineering extractor.
+pub fn recovered_check(value: &Value) -> ApiResult {
+    let r = featlas_core::recovered::parse(value).map_err(|d| {
+        ApiError::new("RECOVERED_INVALID", "Recovered objects do not match featlas.recovered/v1", serde_json::to_value(d).unwrap())
+    })?;
+    Ok(envelope(
+        "recovered_check",
+        json!({"format": r.format, "extractor": r.extractor, "counts": {"tables": r.tables.len(), "queries": r.queries.len(), "feature_views": r.feature_views.len(), "training_sets": r.training_sets.len(), "unsupported": r.unsupported.len()}}),
+    ))
+}
+
+/// JSON Schema of the recovered-objects format.
+pub fn recovered_schema() -> Value {
+    featlas_core::recovered::json_schema()
+}
+
+/// Drafter (ported to the core): the spec source for a recovered table.
+pub fn draft_source(request: &Value) -> ApiResult {
+    let r: featlas_core::drafter::SourceRequest = serde_json::from_value(request.clone())
+        .map_err(|e| ApiError::new("DRAFT_REQUEST_INVALID", e.to_string(), Value::Null))?;
+    let source = featlas_core::drafter::source(&r).map_err(|m| ApiError::new("DRAFT_FAILED", m, Value::Null))?;
+    Ok(envelope("draft_source", json!({"source": source})))
+}
+
+/// Drafter (ported to the core): the logical type of a platform type name.
+pub fn logical_type(platform_type: &str) -> ApiResult {
+    let t = featlas_core::drafter::logical_type(platform_type).map_err(|m| ApiError::new("NO_LOGICAL_TYPE", m, Value::Null))?;
+    Ok(envelope("logical_type", json!({"type": t.as_str()})))
+}
+
 pub fn parse_json(text: &str) -> Result<Value, ApiError> {
     let wrapped = format!("{{\"v\": {text}}}");
     featlas_core::parse::parse_bytes(wrapped.as_bytes(), Format::Json)

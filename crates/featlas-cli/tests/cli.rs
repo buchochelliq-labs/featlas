@@ -354,3 +354,29 @@ fn text_output_is_plain_when_piped() {
         "{out}"
     );
 }
+
+#[test]
+fn explain_shows_lineage_through_a_persisted_join_back_to_the_original_sources() {
+    let file = root().join("examples/persisted_join/customer_orders.yaml").to_string_lossy().to_string();
+    let (code, out) = run(&["explain", &file, "--feature", "customer.business_amount_7d", "--format", "json"]);
+    assert_eq!(code, 0, "{out}");
+    let v = json_of(&out);
+    assert_eq!(v["source_lineage"]["original_sources"], json!(["customers", "orders"]));
+    let text = v["explanation"].as_array().unwrap().iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n");
+    assert!(text.contains("customer_orders.customer_segment <- customers.segment"), "{text}");
+    assert!(text.contains("built by dbt model.shop.customer_orders"), "{text}");
+    assert!(text.contains("persisted join: base orders via order_customer"), "{text}");
+}
+
+#[test]
+fn upgrade_writes_a_0_3_0_document_that_validates() {
+    let out_path = std::env::temp_dir().join(format!("featlas-upgrade-{}.yaml", std::process::id()));
+    let out = out_path.to_string_lossy().to_string();
+    let (code, text) = run(&["upgrade", &example("01_fault_count.yaml"), "--out", &out]);
+    assert_eq!(code, 0, "{text}");
+    let written = std::fs::read_to_string(&out_path).unwrap();
+    assert!(written.contains("spec_version: \"0.3.0\""));
+    let (code, text) = run(&["validate", &out]);
+    assert_eq!(code, 0, "{text}");
+    std::fs::remove_file(&out_path).ok();
+}

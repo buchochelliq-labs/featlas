@@ -93,6 +93,7 @@ nav:
       - Writing feature specs: guides/authoring.md
       - Databricks: guides/databricks.md
       - Stores and feature APIs: guides/stores.md
+      - Using the Rust library: guides/library.md
       - Reviewing evidence: guides/reviewing.md
   - Reverse engineering:
       - reverse/index.md
@@ -103,6 +104,7 @@ nav:
       - Worked example: reverse/example.md
       - Reference: reverse/reference.md
   - Reference:
+      - Spec versions and JSON Schema: reference/spec.md
       - CLI (fe-spec): reference/cli.md
       - MCP server: reference/mcp.md
       - Python API: reference/python.md

@@ -9,8 +9,12 @@ publish = false
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+schemars.workspace = true
 yaml-rust2.workspace = true
 jsonschema.workspace = true
 sha2.workspace = true
 hex.workspace = true
 regex.workspace = true
+
+[dev-dependencies]
+jsonschema.workspace = true
