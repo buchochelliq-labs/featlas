@@ -608,6 +608,36 @@ pub fn persisted_join_sql(bytes: &[u8], format: Format, source: &str) -> ApiResu
     Ok(envelope("persisted_join_sql", serde_json::to_value(j).unwrap()))
 }
 
+/// Check recovered objects (`featlas.recovered/v1`) from a reverse-engineering extractor.
+pub fn recovered_check(value: &Value) -> ApiResult {
+    let r = featlas_core::recovered::parse(value).map_err(|d| {
+        ApiError::new("RECOVERED_INVALID", "Recovered objects do not match featlas.recovered/v1", serde_json::to_value(d).unwrap())
+    })?;
+    Ok(envelope(
+        "recovered_check",
+        json!({"format": r.format, "extractor": r.extractor, "counts": {"tables": r.tables.len(), "queries": r.queries.len(), "feature_views": r.feature_views.len(), "training_sets": r.training_sets.len(), "unsupported": r.unsupported.len()}}),
+    ))
+}
+
+/// JSON Schema of the recovered-objects format.
+pub fn recovered_schema() -> Value {
+    featlas_core::recovered::json_schema()
+}
+
+/// Drafter (ported to the core): the spec source for a recovered table.
+pub fn draft_source(request: &Value) -> ApiResult {
+    let r: featlas_core::drafter::SourceRequest = serde_json::from_value(request.clone())
+        .map_err(|e| ApiError::new("DRAFT_REQUEST_INVALID", e.to_string(), Value::Null))?;
+    let source = featlas_core::drafter::source(&r).map_err(|m| ApiError::new("DRAFT_FAILED", m, Value::Null))?;
+    Ok(envelope("draft_source", json!({"source": source})))
+}
+
+/// Drafter (ported to the core): the logical type of a platform type name.
+pub fn logical_type(platform_type: &str) -> ApiResult {
+    let t = featlas_core::drafter::logical_type(platform_type).map_err(|m| ApiError::new("NO_LOGICAL_TYPE", m, Value::Null))?;
+    Ok(envelope("logical_type", json!({"type": t.as_str()})))
+}
+
 pub fn parse_json(text: &str) -> Result<Value, ApiError> {
     let wrapped = format!("{{\"v\": {text}}}");
     featlas_core::parse::parse_bytes(wrapped.as_bytes(), Format::Json)

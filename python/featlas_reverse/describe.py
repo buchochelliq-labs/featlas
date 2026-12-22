@@ -42,23 +42,13 @@ def column(desc: dict, name: str) -> dict | None:
 
 
 def logical_type(spark_type: str) -> str:
-    t = spark_type.strip().lower()
-    if t in ("bigint", "int", "integer", "smallint", "tinyint", "long", "short", "byte"):
-        return "integer"
-    if t.startswith("decimal"):
-        m = re.match(r"decimal\((\d+),\s*(\d+)\)", t)
-        return "integer" if m and m.group(2) == "0" else "number"
-    if t in ("double", "float", "real"):
-        return "number"
-    if t in ("string", "varchar", "char") or t.startswith(("varchar", "char")):
-        return "string"
-    if t == "boolean":
-        return "boolean"
-    if t.startswith("timestamp"):
-        return "timestamp"
-    if t == "date":
-        return "date"
-    raise ValueError(f"No logical type for {spark_type!r} (arrays, maps and structs are not feature types)")
+    """Logical type of a Spark/Databricks type name (implemented in the Rust core's drafter)."""
+    from featlas import _native
+
+    try:
+        return json.loads(_native.logical_type(spark_type))["type"]
+    except _native.FeatlasError as exc:
+        raise ValueError(exc.args[1]) from None
 
 
 def from_spark(spark: Any, table: str) -> dict:

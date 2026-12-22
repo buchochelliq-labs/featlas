@@ -199,6 +199,30 @@ fn persisted_join_sql(py: Python<'_>, document: &[u8], format: &str, source: &st
     out(py.detach(|| api::persisted_join_sql(document, f, source)))
 }
 
+/// Check recovered objects (`featlas.recovered/v1`).
+#[pyfunction]
+fn recovered_check(recovered_json: &str) -> PyResult<String> {
+    out(api::recovered_check(&json_arg(recovered_json)?))
+}
+
+/// JSON Schema of the recovered-objects format.
+#[pyfunction]
+fn recovered_schema() -> String {
+    api::recovered_schema().to_string()
+}
+
+/// Drafter in the core: the spec source for a recovered table.
+#[pyfunction]
+fn draft_source(request_json: &str) -> PyResult<String> {
+    out(api::draft_source(&json_arg(request_json)?))
+}
+
+/// Drafter in the core: the logical type of a platform type name.
+#[pyfunction]
+fn logical_type(platform_type: &str) -> PyResult<String> {
+    out(api::logical_type(platform_type))
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("FeatlasError", m.py().get_type::<FeatlasError>())?;
@@ -223,6 +247,10 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(label_requests, m)?,
         wrap_pyfunction!(upgrade, m)?,
         wrap_pyfunction!(persisted_join_sql, m)?,
+        wrap_pyfunction!(recovered_check, m)?,
+        wrap_pyfunction!(recovered_schema, m)?,
+        wrap_pyfunction!(draft_source, m)?,
+        wrap_pyfunction!(logical_type, m)?,
     ] {
         m.add_function(f)?;
     }

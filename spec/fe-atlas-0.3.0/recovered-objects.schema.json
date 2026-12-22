@@ -1,0 +1,627 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FE Atlas recovered objects (featlas.recovered/v1)",
+  "type": "object",
+  "properties": {
+    "format": {
+      "description": "Always `featlas.recovered/v1`.",
+      "type": "string"
+    },
+    "extractor": {
+      "$ref": "#/$defs/Extractor"
+    },
+    "target": {
+      "description": "The existing feature table being reverse-engineered, when there is one.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RecoveredTable"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tables": {
+      "description": "Tables read (sources, dimensions, spines).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RecoveredTable"
+      }
+    },
+    "queries": {
+      "description": "Queries that build feature tables (aggregations, windows, joins).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RecoveredQuery"
+      }
+    },
+    "feature_views": {
+      "description": "Feature view definitions (for example from feature-store client code or a workspace).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RecoveredFeatureView"
+      }
+    },
+    "training_sets": {
+      "description": "Training set definitions (from client code or features logged with a model).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RecoveredTrainingSet"
+      }
+    },
+    "decisions": {
+      "description": "Answers a person gave to the drafter's questions (free-form, by dotted path).",
+      "type": "object",
+      "additionalProperties": true
+    },
+    "unsupported": {
+      "description": "Constructs the extractor saw but could not read.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Unsupported"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "extractor"
+  ],
+  "$defs": {
+    "Extractor": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ]
+    },
+    "RecoveredTable": {
+      "description": "A table description (`featlas.table-description/v1`, as `featlas_reverse.describe` writes).",
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "table": {
+          "description": "Fully qualified physical name.",
+          "type": "string"
+        },
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "primary_key": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "timeseries_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecoveredColumn"
+          }
+        },
+        "imported_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImportedFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "table",
+        "columns"
+      ]
+    },
+    "RecoveredColumn": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "description": "Platform type name (`bigint`, `decimal(18,2)`, `timestamp`, ...).",
+          "type": "string"
+        },
+        "nullable": {
+          "type": "boolean",
+          "default": true
+        },
+        "comment": {
+          "type": "string",
+          "default": ""
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type"
+      ]
+    },
+    "ImportedFrom": {
+      "description": "Where an object was imported from by reverse engineering (0.3.0). Tool-neutral metadata:\nit never changes meaning or identity.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What was read: a table, feature table, feature view, model, script, notebook, ...",
+          "type": "string"
+        },
+        "location": {
+          "description": "Where: a table name, model URI, file path or URL.",
+          "type": "string"
+        },
+        "detail": {
+          "description": "Within it: a cell, line range, function or SQL statement.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool": {
+          "description": "The importer or the tool that owns the object.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "imported_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "location",
+        "confidence"
+      ]
+    },
+    "Confidence": {
+      "description": "How sure an importer is about what it recovered (0.3.0).",
+      "type": "string",
+      "enum": [
+        "high",
+        "medium",
+        "low",
+        "unknown"
+      ]
+    },
+    "RecoveredQuery": {
+      "description": "A query that builds a feature table, as the SQL extractor analysed it.",
+      "type": "object",
+      "properties": {
+        "sql": {
+          "type": "string"
+        },
+        "dialect": {
+          "type": "string"
+        },
+        "tables": {
+          "description": "SQL alias -> fully qualified table.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "fact_alias": {
+          "type": "string"
+        },
+        "joins": {
+          "description": "Joins as the extractor read them (alias, table, kind, on, translatable, valid_time).",
+          "type": "array",
+          "items": true,
+          "default": []
+        },
+        "group_by": {
+          "description": "(alias, column) pairs of GROUP BY.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "default": []
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecoveredWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "filters": {
+          "description": "Shared WHERE conjuncts as spec expressions.",
+          "type": "array",
+          "items": true,
+          "default": []
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecoveredOutput"
+          }
+        },
+        "unsupported": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Unsupported"
+          },
+          "default": []
+        },
+        "imported_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImportedFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sql",
+        "dialect",
+        "tables",
+        "fact_alias",
+        "outputs"
+      ]
+    },
+    "RecoveredWindow": {
+      "type": "object",
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "event_column": {
+          "type": "string"
+        },
+        "lookback_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "lower": {
+          "type": "string"
+        },
+        "upper": {
+          "type": "string"
+        },
+        "anchor": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "alias",
+        "event_column",
+        "lower",
+        "upper",
+        "anchor"
+      ]
+    },
+    "RecoveredOutput": {
+      "description": "One output column of a query: a key, the as-of column, an aggregate, recency, lookup or a\nderived expression.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "sql": {
+          "type": "string"
+        },
+        "operation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "input": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "value": {
+          "default": null
+        },
+        "filter": {
+          "default": null
+        },
+        "expression": {
+          "default": null
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "default": []
+        },
+        "coalesce_zero": {
+          "type": "boolean",
+          "default": false
+        },
+        "filter_sql": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecoveredWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "event_column": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "order_by": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": true,
+          "default": null
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "sql"
+      ]
+    },
+    "Unsupported": {
+      "type": "object",
+      "properties": {
+        "construct": {
+          "type": "string"
+        },
+        "sql": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "advice": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "construct",
+        "reason"
+      ]
+    },
+    "RecoveredFeatureView": {
+      "description": "A feature view definition, platform-neutral.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "source_table": {
+          "type": "string"
+        },
+        "filter_condition": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entity": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timeseries_column": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "function": {
+          "description": "Aggregation or selection (`Sum`, `Count`, `Last`, `ColumnSelection`, ...).",
+          "type": "string"
+        },
+        "input": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "window_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "imported_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImportedFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "source_table",
+        "entity",
+        "function"
+      ]
+    },
+    "RecoveredTrainingSet": {
+      "description": "A training set definition, platform-neutral.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "spine_table": {
+          "type": "string"
+        },
+        "entity_columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timestamp_column": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "features": {
+          "description": "Feature view (or feature) names, as the source code names them.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "imported_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImportedFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "spine_table",
+        "entity_columns",
+        "features"
+      ]
+    }
+  },
+  "$id": "https://github.com/buchochelliq-labs/featlas/spec/fe-atlas-0.3.0/recovered-objects.schema.json"
+}

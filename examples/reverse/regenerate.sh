@@ -6,7 +6,8 @@ cd "$(dirname "$0")"
 mkdir -p generated
 featlas-reverse draft --table customer_wide.table.json --sql customer_wide_features.sql \
   --source orders.table.json --source customers.table.json \
-  --out generated/customer_wide.spec.yaml --report generated/drafting-report.json
+  --out generated/customer_wide.spec.yaml --report generated/drafting-report.json \
+  --recovered generated/recovered.json
 featlas-reverse split-analyze generated/customer_wide.spec.yaml --feature-set customer_wide \
   --table customer_wide.table.json > generated/split-analysis.json
 featlas-reverse split-apply generated/customer_wide.spec.yaml --feature-set customer_wide \

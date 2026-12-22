@@ -1,0 +1,966 @@
+{
+  "format": "featlas.recovered/v1",
+  "extractor": {
+    "name": "featlas_reverse.sql",
+    "version": "0.1.0"
+  },
+  "target": {
+    "table": "main.features.customer_wide",
+    "comment": "Legacy wide customer feature table (nightly).",
+    "owner": "ml-platform",
+    "primary_key": [
+      "tenant_id",
+      "customer_id",
+      "feature_ts"
+    ],
+    "timeseries_key": "feature_ts",
+    "columns": [
+      {
+        "name": "tenant_id",
+        "type": "string",
+        "comment": "Tenant.",
+        "nullable": false,
+        "tags": {}
+      },
+      {
+        "name": "customer_id",
+        "type": "string",
+        "comment": "Customer.",
+        "nullable": false,
+        "tags": {}
+      },
+      {
+        "name": "feature_ts",
+        "type": "timestamp",
+        "comment": "as_of.",
+        "nullable": false,
+        "tags": {}
+      },
+      {
+        "name": "orders_30d",
+        "type": "bigint",
+        "comment": "Orders in the last 30 days.",
+        "nullable": true,
+        "tags": {
+          "domain": "purchasing",
+          "business_unit": "commerce"
+        }
+      },
+      {
+        "name": "distinct_orders_30d",
+        "type": "bigint",
+        "comment": "Distinct orders in 30 days.",
+        "nullable": true,
+        "tags": {
+          "domain": "purchasing",
+          "business_unit": "commerce"
+        }
+      },
+      {
+        "name": "settled_spend_30d",
+        "type": "bigint",
+        "comment": "Settled spend in cents, 30 days.",
+        "nullable": true,
+        "tags": {
+          "domain": "revenue",
+          "business_unit": "finance"
+        }
+      },
+      {
+        "name": "avg_order_value_30d",
+        "type": "double",
+        "comment": "Mean order value in cents.",
+        "nullable": true,
+        "tags": {
+          "domain": "revenue",
+          "business_unit": "finance"
+        }
+      },
+      {
+        "name": "max_order_value_30d",
+        "type": "bigint",
+        "comment": "Largest order value in cents.",
+        "nullable": true,
+        "tags": {
+          "domain": "revenue",
+          "business_unit": "finance"
+        }
+      },
+      {
+        "name": "web_orders_30d",
+        "type": "bigint",
+        "comment": "Web orders.",
+        "nullable": true,
+        "tags": {
+          "domain": "channel",
+          "business_unit": "marketing"
+        }
+      },
+      {
+        "name": "store_orders_30d",
+        "type": "bigint",
+        "comment": "Store orders.",
+        "nullable": true,
+        "tags": {
+          "domain": "channel",
+          "business_unit": "marketing"
+        }
+      },
+      {
+        "name": "returns_30d",
+        "type": "bigint",
+        "comment": "Returned orders.",
+        "nullable": true,
+        "tags": {
+          "domain": "returns",
+          "business_unit": "operations"
+        }
+      },
+      {
+        "name": "discount_30d",
+        "type": "bigint",
+        "comment": "Discounts in cents.",
+        "nullable": true,
+        "tags": {
+          "domain": "revenue",
+          "business_unit": "finance"
+        }
+      },
+      {
+        "name": "card_payments_30d",
+        "type": "bigint",
+        "comment": "Card payments.",
+        "nullable": true,
+        "tags": {
+          "domain": "payments",
+          "business_unit": "finance"
+        }
+      },
+      {
+        "name": "wallet_payments_30d",
+        "type": "bigint",
+        "comment": "Wallet payments.",
+        "nullable": true,
+        "tags": {
+          "domain": "payments",
+          "business_unit": "finance"
+        }
+      },
+      {
+        "name": "max_shipping_days_30d",
+        "type": "bigint",
+        "comment": "Slowest delivery.",
+        "nullable": true,
+        "tags": {
+          "domain": "fulfilment",
+          "business_unit": "operations"
+        }
+      },
+      {
+        "name": "avg_shipping_days_30d",
+        "type": "double",
+        "comment": "Mean delivery days.",
+        "nullable": true,
+        "tags": {
+          "domain": "fulfilment",
+          "business_unit": "operations"
+        }
+      },
+      {
+        "name": "return_rate_30d",
+        "type": "double",
+        "comment": "returns / orders.",
+        "nullable": true,
+        "tags": {
+          "domain": "returns",
+          "business_unit": "operations"
+        }
+      },
+      {
+        "name": "web_share_30d",
+        "type": "double",
+        "comment": "web orders / orders.",
+        "nullable": true,
+        "tags": {
+          "domain": "channel",
+          "business_unit": "marketing"
+        }
+      }
+    ],
+    "schema": "featlas.table-description/v1",
+    "tags": {},
+    "imported_from": {
+      "kind": "feature_table",
+      "location": "main.features.customer_wide",
+      "confidence": "high"
+    }
+  },
+  "tables": [
+    {
+      "table": "main.sales.orders",
+      "comment": "One row per order line event; corrections arrive as new rows with a later ingested_at.",
+      "owner": "sales-data",
+      "primary_key": [
+        "order_id"
+      ],
+      "tags": {
+        "domain": "sales"
+      },
+      "columns": [
+        {
+          "name": "order_id",
+          "type": "string",
+          "comment": "Order identifier.",
+          "nullable": false,
+          "tags": {}
+        },
+        {
+          "name": "tenant_id",
+          "type": "string",
+          "comment": "Tenant owning the order.",
+          "nullable": false,
+          "tags": {}
+        },
+        {
+          "name": "customer_id",
+          "type": "string",
+          "comment": "Customer placing the order.",
+          "nullable": false,
+          "tags": {}
+        },
+        {
+          "name": "ordered_at",
+          "type": "timestamp",
+          "comment": "When the order was placed.",
+          "nullable": false,
+          "tags": {}
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamp",
+          "comment": "When the order row landed in the lakehouse.",
+          "nullable": false,
+          "tags": {}
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "comment": "settled, pending, cancelled or returned.",
+          "nullable": true,
+          "tags": {}
+        },
+        {
+          "name": "amount_cents",
+          "type": "bigint",
+          "comment": "Order value in cents.",
+          "nullable": true,
+          "tags": {
+            "unit": "cents"
+          }
+        },
+        {
+          "name": "discount_cents",
+          "type": "bigint",
+          "comment": "Discount applied in cents.",
+          "nullable": true,
+          "tags": {
+            "unit": "cents"
+          }
+        },
+        {
+          "name": "channel",
+          "type": "string",
+          "comment": "web or store.",
+          "nullable": true,
+          "tags": {}
+        },
+        {
+          "name": "payment_method",
+          "type": "string",
+          "comment": "card, wallet or invoice.",
+          "nullable": true,
+          "tags": {}
+        },
+        {
+          "name": "shipping_days",
+          "type": "bigint",
+          "comment": "Days from order to delivery.",
+          "nullable": true,
+          "tags": {
+            "unit": "days"
+          }
+        },
+        {
+          "name": "is_test",
+          "type": "boolean",
+          "comment": "Synthetic test order.",
+          "nullable": false,
+          "tags": {}
+        }
+      ],
+      "schema": "featlas.table-description/v1",
+      "imported_from": {
+        "kind": "table",
+        "location": "main.sales.orders",
+        "confidence": "high"
+      }
+    },
+    {
+      "table": "main.crm.customers",
+      "comment": "Customer registry: one row per tenant and customer.",
+      "owner": "crm-data",
+      "primary_key": [
+        "tenant_id",
+        "customer_id"
+      ],
+      "tags": {
+        "domain": "crm"
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "string",
+          "comment": "Tenant.",
+          "nullable": false,
+          "tags": {}
+        },
+        {
+          "name": "customer_id",
+          "type": "string",
+          "comment": "Customer.",
+          "nullable": false,
+          "tags": {}
+        },
+        {
+          "name": "registered_at",
+          "type": "timestamp",
+          "comment": "Signup time.",
+          "nullable": false,
+          "tags": {}
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamp",
+          "comment": "When the row landed.",
+          "nullable": false,
+          "tags": {}
+        }
+      ],
+      "schema": "featlas.table-description/v1",
+      "imported_from": {
+        "kind": "table",
+        "location": "main.crm.customers",
+        "confidence": "high"
+      }
+    }
+  ],
+  "queries": [
+    {
+      "sql": "-- Legacy wide feature table: one row per tenant/customer, rebuilt nightly for :as_of.\nSELECT\n  o.tenant_id,\n  o.customer_id,\n  :as_of AS feature_ts,\n  COUNT(*) AS orders_30d,\n  COUNT(DISTINCT o.order_id) AS distinct_orders_30d,\n  COALESCE(SUM(CASE WHEN o.status = 'settled' THEN o.amount_cents END), 0) AS settled_spend_30d,\n  AVG(o.amount_cents) AS avg_order_value_30d,\n  MAX(o.amount_cents) AS max_order_value_30d,\n  COUNT(*) FILTER (WHERE o.channel = 'web') AS web_orders_30d,\n  COUNT(*) FILTER (WHERE o.channel = 'store') AS store_orders_30d,\n  COUNT(CASE WHEN o.status = 'returned' THEN 1 END) AS returns_30d,\n  COALESCE(SUM(o.discount_cents), 0) AS discount_30d,\n  COUNT(CASE WHEN o.payment_method = 'card' THEN 1 END) AS card_payments_30d,\n  COUNT(CASE WHEN o.payment_method = 'wallet' THEN 1 END) AS wallet_payments_30d,\n  MAX(o.shipping_days) AS max_shipping_days_30d,\n  AVG(o.shipping_days) AS avg_shipping_days_30d,\n  returns_30d / NULLIF(orders_30d, 0) AS return_rate_30d,\n  web_orders_30d / NULLIF(orders_30d, 0) AS web_share_30d\nFROM main.sales.orders o\nWHERE o.ordered_at >= :as_of - INTERVAL 30 DAYS\n  AND o.ordered_at < :as_of\n  AND o.is_test = false\nGROUP BY o.tenant_id, o.customer_id\n",
+      "dialect": "databricks",
+      "tables": {
+        "o": "main.sales.orders"
+      },
+      "fact_alias": "o",
+      "joins": [],
+      "group_by": [
+        [
+          "o",
+          "tenant_id"
+        ],
+        [
+          "o",
+          "customer_id"
+        ]
+      ],
+      "window": {
+        "alias": "o",
+        "event_column": "ordered_at",
+        "lookback_seconds": 2592000,
+        "lower": "inclusive",
+        "upper": "exclusive",
+        "anchor": ":as_of"
+      },
+      "filters": [
+        {
+          "kind": "call",
+          "operator": "equal",
+          "args": [
+            {
+              "kind": "column",
+              "input": "o",
+              "column": "is_test"
+            },
+            {
+              "kind": "literal",
+              "type": "boolean",
+              "value": false
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tenant_id",
+          "kind": "key",
+          "sql": "o.tenant_id",
+          "operation": null,
+          "input": null,
+          "value": null,
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "tenant_id"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "customer_id",
+          "kind": "key",
+          "sql": "o.customer_id",
+          "operation": null,
+          "input": null,
+          "value": null,
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "customer_id"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "feature_ts",
+          "kind": "as_of",
+          "sql": ":as_of AS feature_ts",
+          "operation": null,
+          "input": null,
+          "value": null,
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "orders_30d",
+          "kind": "aggregate",
+          "sql": "COUNT(*) AS orders_30d",
+          "operation": "count",
+          "input": "o",
+          "value": null,
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "distinct_orders_30d",
+          "kind": "aggregate",
+          "sql": "COUNT(DISTINCT o.order_id) AS distinct_orders_30d",
+          "operation": "count_distinct",
+          "input": "o",
+          "value": {
+            "kind": "column",
+            "input": "o",
+            "column": "order_id"
+          },
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "order_id"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "settled_spend_30d",
+          "kind": "aggregate",
+          "sql": "COALESCE(SUM(CASE WHEN o.status = 'settled' THEN o.amount_cents END), 0) AS settled_spend_30d",
+          "operation": "sum",
+          "input": "o",
+          "value": {
+            "kind": "column",
+            "input": "o",
+            "column": "amount_cents"
+          },
+          "filter": {
+            "kind": "call",
+            "operator": "equal",
+            "args": [
+              {
+                "kind": "column",
+                "input": "o",
+                "column": "status"
+              },
+              {
+                "kind": "literal",
+                "type": "string",
+                "value": "settled"
+              }
+            ]
+          },
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "amount_cents"
+            ],
+            [
+              "o",
+              "status"
+            ]
+          ],
+          "coalesce_zero": true,
+          "filter_sql": "o.status = 'settled'",
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "avg_order_value_30d",
+          "kind": "aggregate",
+          "sql": "AVG(o.amount_cents) AS avg_order_value_30d",
+          "operation": "mean",
+          "input": "o",
+          "value": {
+            "kind": "column",
+            "input": "o",
+            "column": "amount_cents"
+          },
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "amount_cents"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "max_order_value_30d",
+          "kind": "aggregate",
+          "sql": "MAX(o.amount_cents) AS max_order_value_30d",
+          "operation": "max",
+          "input": "o",
+          "value": {
+            "kind": "column",
+            "input": "o",
+            "column": "amount_cents"
+          },
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "amount_cents"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "web_orders_30d",
+          "kind": "aggregate",
+          "sql": "COUNT(*) FILTER(WHERE o.channel = 'web') AS web_orders_30d",
+          "operation": "count",
+          "input": "o",
+          "value": null,
+          "filter": {
+            "kind": "call",
+            "operator": "equal",
+            "args": [
+              {
+                "kind": "column",
+                "input": "o",
+                "column": "channel"
+              },
+              {
+                "kind": "literal",
+                "type": "string",
+                "value": "web"
+              }
+            ]
+          },
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "channel"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": "o.channel = 'web'",
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "store_orders_30d",
+          "kind": "aggregate",
+          "sql": "COUNT(*) FILTER(WHERE o.channel = 'store') AS store_orders_30d",
+          "operation": "count",
+          "input": "o",
+          "value": null,
+          "filter": {
+            "kind": "call",
+            "operator": "equal",
+            "args": [
+              {
+                "kind": "column",
+                "input": "o",
+                "column": "channel"
+              },
+              {
+                "kind": "literal",
+                "type": "string",
+                "value": "store"
+              }
+            ]
+          },
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "channel"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": "o.channel = 'store'",
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "returns_30d",
+          "kind": "aggregate",
+          "sql": "COUNT(CASE WHEN o.status = 'returned' THEN 1 END) AS returns_30d",
+          "operation": "count",
+          "input": "o",
+          "value": null,
+          "filter": {
+            "kind": "call",
+            "operator": "equal",
+            "args": [
+              {
+                "kind": "column",
+                "input": "o",
+                "column": "status"
+              },
+              {
+                "kind": "literal",
+                "type": "string",
+                "value": "returned"
+              }
+            ]
+          },
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "status"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": "o.status = 'returned'",
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "discount_30d",
+          "kind": "aggregate",
+          "sql": "COALESCE(SUM(o.discount_cents), 0) AS discount_30d",
+          "operation": "sum",
+          "input": "o",
+          "value": {
+            "kind": "column",
+            "input": "o",
+            "column": "discount_cents"
+          },
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "discount_cents"
+            ]
+          ],
+          "coalesce_zero": true,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "card_payments_30d",
+          "kind": "aggregate",
+          "sql": "COUNT(CASE WHEN o.payment_method = 'card' THEN 1 END) AS card_payments_30d",
+          "operation": "count",
+          "input": "o",
+          "value": null,
+          "filter": {
+            "kind": "call",
+            "operator": "equal",
+            "args": [
+              {
+                "kind": "column",
+                "input": "o",
+                "column": "payment_method"
+              },
+              {
+                "kind": "literal",
+                "type": "string",
+                "value": "card"
+              }
+            ]
+          },
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "payment_method"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": "o.payment_method = 'card'",
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "wallet_payments_30d",
+          "kind": "aggregate",
+          "sql": "COUNT(CASE WHEN o.payment_method = 'wallet' THEN 1 END) AS wallet_payments_30d",
+          "operation": "count",
+          "input": "o",
+          "value": null,
+          "filter": {
+            "kind": "call",
+            "operator": "equal",
+            "args": [
+              {
+                "kind": "column",
+                "input": "o",
+                "column": "payment_method"
+              },
+              {
+                "kind": "literal",
+                "type": "string",
+                "value": "wallet"
+              }
+            ]
+          },
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "payment_method"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": "o.payment_method = 'wallet'",
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "max_shipping_days_30d",
+          "kind": "aggregate",
+          "sql": "MAX(o.shipping_days) AS max_shipping_days_30d",
+          "operation": "max",
+          "input": "o",
+          "value": {
+            "kind": "column",
+            "input": "o",
+            "column": "shipping_days"
+          },
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "shipping_days"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "avg_shipping_days_30d",
+          "kind": "aggregate",
+          "sql": "AVG(o.shipping_days) AS avg_shipping_days_30d",
+          "operation": "mean",
+          "input": "o",
+          "value": {
+            "kind": "column",
+            "input": "o",
+            "column": "shipping_days"
+          },
+          "filter": null,
+          "expression": null,
+          "depends_on": [],
+          "columns": [
+            [
+              "o",
+              "shipping_days"
+            ]
+          ],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "return_rate_30d",
+          "kind": "expression",
+          "sql": "returns_30d / NULLIF(orders_30d, 0) AS return_rate_30d",
+          "operation": null,
+          "input": null,
+          "value": null,
+          "filter": null,
+          "expression": {
+            "kind": "call",
+            "operator": "safe_divide",
+            "args": [
+              {
+                "kind": "feature",
+                "feature": "returns_30d",
+                "version": "1.0.0"
+              },
+              {
+                "kind": "feature",
+                "feature": "orders_30d",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          "depends_on": [
+            "orders_30d",
+            "returns_30d"
+          ],
+          "columns": [],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        },
+        {
+          "name": "web_share_30d",
+          "kind": "expression",
+          "sql": "web_orders_30d / NULLIF(orders_30d, 0) AS web_share_30d",
+          "operation": null,
+          "input": null,
+          "value": null,
+          "filter": null,
+          "expression": {
+            "kind": "call",
+            "operator": "safe_divide",
+            "args": [
+              {
+                "kind": "feature",
+                "feature": "web_orders_30d",
+                "version": "1.0.0"
+              },
+              {
+                "kind": "feature",
+                "feature": "orders_30d",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          "depends_on": [
+            "orders_30d",
+            "web_orders_30d"
+          ],
+          "columns": [],
+          "coalesce_zero": false,
+          "filter_sql": null,
+          "window": null,
+          "event_column": null,
+          "order_by": null,
+          "notes": []
+        }
+      ],
+      "unsupported": [],
+      "imported_from": {
+        "kind": "script",
+        "location": "customer_wide_features.sql",
+        "tool": "featlas_reverse.sql",
+        "confidence": "medium"
+      }
+    }
+  ],
+  "unsupported": []
+}
