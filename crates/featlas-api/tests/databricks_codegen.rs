@@ -165,3 +165,22 @@ fn a_training_set_with_a_draft_gets_reasons_not_code() {
     let report = g["files"]["databricks/training_sets/churn_training.json"].as_str().unwrap();
     assert!(report.contains("is a draft feature"), "{report}");
 }
+
+#[test]
+fn complete_draft_through_the_api() {
+    // Turn order_count_7d into a draft (no examples) and complete it with its own definition.
+    let p = featlas_core::load::load_project(example().as_bytes(), Format::Yaml).0.unwrap().project;
+    let f = p.feature("customer.order_count_7d").unwrap().clone();
+    let mut q = p.clone();
+    q.features.retain(|x| x.id != f.id);
+    for s in &mut q.acceptance_suites {
+        s.cases.retain(|c| c.feature.id != f.id);
+    }
+    q.draft_features.push(serde_json::from_value(serde_json::json!({"id": f.id, "missing": ["time", "transform"]})).unwrap());
+    let doc = featlas_core::emit::to_yaml(&q);
+    let out = featlas_api::complete_draft(doc.as_bytes(), Format::Yaml, &serde_json::to_value(&f).unwrap()).unwrap();
+    assert_eq!(out["passed"], true, "{out}");
+    assert!(out["suite"].is_null(), "no examples, no suite");
+    let e = featlas_api::complete_draft(out["document"].as_str().unwrap().as_bytes(), Format::Yaml, &serde_json::to_value(&f).unwrap()).unwrap_err();
+    assert_eq!(e.code, "DRAFT_NOT_COMPLETED");
+}

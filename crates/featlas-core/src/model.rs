@@ -1504,10 +1504,54 @@ pub struct DraftFeature {
     /// The parts recovered so far, in the shape of a feature (any subset of its fields).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<Map<String, Value>>,
+    /// Example rows recovered with the draft (inputs and the existing system's output). Never
+    /// executed while the feature is a draft; they become acceptance cases when it is completed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<DraftExample>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
+}
+
+/// One recovered example of a draft feature (0.3.0).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DraftExample {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub as_of: String,
+    /// Population rows (entity keys); derived from `expected` when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub population_rows: Vec<Row>,
+    /// Input rows by source id.
+    #[serde(default)]
+    pub source_rows: Map<String, Value>,
+    /// Complete source coverage for these rows; defaults to the feature's earliest as-of up to
+    /// `as_of`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<ExampleCoverage>,
+    /// What the existing system produced for these rows.
+    pub expected: Vec<ExampleRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ImportedFrom>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExampleCoverage {
+    pub start: String,
+    pub end: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExampleRow {
+    pub entity_keys: Row,
+    pub value: Value,
+    /// Feature state of the row; `ok` when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
 }
 
 /// Binds one entity key to a spine column (0.3.0).

@@ -405,8 +405,25 @@ draft_features:
   definition: {transform: {kind: aggregate, operation: mean}}
 ```
 
+A draft may carry `examples`: rows recovered with it (an `as_of`, input `source_rows` by source,
+optional `population_rows` and `coverage`, and the `expected` rows the existing system produced,
+with an optional `state`, `ok` by default). They are never executed while the feature is a draft.
+When the draft is completed (`featlas_core::drafts::complete_draft`, or `complete_draft` in the
+API), the draft is replaced by the completed feature and its examples become an acceptance suite
+`<draft>_recovered` whose cases use the existing system's outputs as expected values.
+
+```yaml
+  examples:
+  - as_of: '2026-06-08T00:00:00Z'
+    source_rows:
+      customer_orders: [{order_id: o2, customer_id: c1, ordered_at: '2026-06-01T00:00:00Z', amount: 10.0, customer_segment: business}]
+      customers: [{customer_id: c1, registered_at: '2026-02-01T00:00:00Z', segment: business}]
+    expected: [{entity_keys: {customer_id: c1}, value: 1}]
+```
+
 **FEA-DRAFT-001**: drafts validate loosely (an info diagnostic lists what is missing; a warning
-names feature fields that are neither recovered nor listed). Feature sets and training sets may
+names feature fields that are neither recovered nor listed; example rows with an invalid time,
+an undeclared source, or columns other than the source's are warnings). Feature sets and training sets may
 list a draft (warning). Planning refuses any deployment that publishes a draft
 (`DRAFT_FEATURE_NOT_PLANNABLE`), so nothing is evaluated or generated until the draft is completed
 and moved to `features`. Drafts are kept apart from `features` so the complete feature contract

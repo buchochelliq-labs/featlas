@@ -48,7 +48,7 @@ that belong to the owner.
 | Suite | Before (main) | After round 1 | After round 2 | After round 3 |
 | --- | --- | --- | --- | --- |
 | `cargo build --workspace` | builds | builds | builds | builds |
-| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 132 passed, 0 failed |
+| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 136 passed, 0 failed |
 | Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | 112 passed, 12 skipped, 0 errors | 116 passed, 12 skipped, 0 errors |
 | Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) | all pass |
 
@@ -248,6 +248,13 @@ tables), and question 9 (the 0.2.0 licence: the owner's, Apache-2.0) is answered
 
 ## Open questions for you (the owner)
 
-10. **Drafts in tests.** Acceptance cases still need complete features; a case for a draft is an
-    error. Should drafts also be allowed to carry recovered example rows (to become cases once
-    completed), or is that the importer's report's job?
+None at the moment.
+
+Question 10 (example rows on drafts) was answered **yes**: drafts now carry recovered `examples`
+(inputs plus the existing system's output). They are checked loosely (warnings for bad times,
+undeclared sources, or columns that don't match a source) and never executed while the feature
+is a draft. `drafts::complete_draft` (also `complete_draft` in the API) replaces the draft with
+its completed feature and turns the examples into an acceptance suite `<draft>_recovered`. Tests:
+`core/tests/draft_features.rs` (a real feature turned back into a draft with its own case's rows
+as examples validates; completing it gives a suite that passes; bad rows are warnings with paths)
+and `api/tests/databricks_codegen.rs` (`complete_draft` through the API).

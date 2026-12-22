@@ -608,6 +608,29 @@ pub fn persisted_join_sql(bytes: &[u8], format: Format, source: &str) -> ApiResu
     Ok(envelope("persisted_join_sql", serde_json::to_value(j).unwrap()))
 }
 
+/// Replace a draft feature with its completed definition; its recovered examples become an
+/// acceptance suite. Returns the updated document (YAML) and its validation.
+pub fn complete_draft(bytes: &[u8], format: Format, feature: &Value) -> ApiResult {
+    let mut l = load_lenient(bytes, format)?;
+    let f: Feature = serde_json::from_value(feature.clone())
+        .map_err(|e| ApiError::new("FEATURE_INVALID", e.to_string(), Value::Null))?;
+    let suite = featlas_core::drafts::complete_draft(&mut l, f)
+        .map_err(|m| ApiError::new("DRAFT_NOT_COMPLETED", m, Value::Null))?;
+    let report = featlas_core::emit::check_model(&l);
+    Ok(envelope(
+        "complete_draft",
+        json!({"suite": suite, "passed": report.passed(), "diagnostics": report.diagnostics, "document": featlas_core::emit::to_yaml(&l)}),
+    ))
+}
+
+/// The model of a document that parses and matches the schema, even if semantic checks fail.
+fn load_lenient(bytes: &[u8], format: Format) -> Result<Project, ApiError> {
+    let (loaded, report) = load_project(bytes, format);
+    loaded.map(|l| l.project).ok_or_else(|| {
+        ApiError::new("LOAD_FAILED", "The document does not parse or match the schema", serde_json::to_value(&report.diagnostics).unwrap())
+    })
+}
+
 /// Check recovered objects (`featlas.recovered/v1`) from a reverse-engineering extractor.
 pub fn recovered_check(value: &Value) -> ApiResult {
     let r = featlas_core::recovered::parse(value).map_err(|d| {

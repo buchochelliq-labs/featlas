@@ -20,7 +20,8 @@ optional, tool-neutral additions. Everything 0.2.0 says still holds.
 * Build provenance `build: {tool, project?, reference?, depends_on?}`: 14.2.
 * Persisted joins `persisted_join: {base, relationships}`, star joins only: 14.3.
 * Training sets `training_sets`, with leakage checks: 14.4.
-* Import provenance `imported_from`: 14.5. Draft features `draft_features`: 14.6.
+* Import provenance `imported_from`: 14.5. Draft features `draft_features`, with recovered
+  example rows that become test cases when completed: 14.6.
 * Recovered objects for reverse engineering
   ([`recovered-objects.schema.json`](recovered-objects.schema.json)): 14.7.
 * Every addition is optional and fillable by reverse engineering: 14.8.
