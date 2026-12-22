@@ -62,7 +62,7 @@ fn stages(statuses: [StageStatus; 3]) -> Vec<StageReport> {
 pub fn load_project(bytes: &[u8], format: Format) -> (Option<LoadedProject>, LoadReport) {
     use StageStatus::*;
     let file_sha256 = sha256_hex(bytes);
-    let document = match parse_bytes(bytes, format) {
+    let mut document = match parse_bytes(bytes, format) {
         Ok(d) => d,
         Err(diagnostics) => {
             return (
@@ -75,6 +75,23 @@ pub fn load_project(bytes: &[u8], format: Format) -> (Option<LoadedProject>, Loa
             )
         }
     };
+    // Profiles (spec 0.3.0) are expanded before schema validation.
+    let expanded = if document.value.get("spec_version").and_then(|v| v.as_str()) == Some(crate::spec::SPEC_0_3_0) {
+        crate::profiles::expand(&mut document.value)
+    } else {
+        Vec::new()
+    };
+    let expanded = expanded.into_iter().map(|d| { let at = document.locate(&d.path); d.at(at) }).collect::<Vec<_>>();
+    if has_errors(&expanded) {
+        return (
+            None,
+            LoadReport {
+                file_sha256,
+                stages: stages([Passed, Failed, NotEvaluated]),
+                diagnostics: expanded,
+            },
+        );
+    }
     let mut diagnostics = validate_project(&document);
     if has_errors(&diagnostics) {
         return (

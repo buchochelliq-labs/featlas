@@ -96,6 +96,16 @@
         "$ref": "#/$defs/draftFeature"
       },
       "description": "Recovered features whose contract is incomplete. Validated loosely, never planned or generated until completed and moved to features. Optional."
+    },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/profile"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "description": "Named shared defaults. Optional."
     }
   },
   "required": [
@@ -700,6 +710,10 @@
         "id": {
           "$ref": "#/$defs/identifier"
         },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
+        },
         "version": {
           "$ref": "#/$defs/version"
         },
@@ -856,6 +870,10 @@
         "id": {
           "$ref": "#/$defs/identifier"
         },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
+        },
         "version": {
           "$ref": "#/$defs/version"
         },
@@ -995,6 +1013,10 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/identifier"
+        },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
         },
         "version": {
           "$ref": "#/$defs/version"
@@ -2700,6 +2722,10 @@
         "id": {
           "$ref": "#/$defs/identifier"
         },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
+        },
         "version": {
           "$ref": "#/$defs/version"
         },
@@ -2806,6 +2832,10 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/identifier"
+        },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
         },
         "version": {
           "$ref": "#/$defs/version"
@@ -2999,6 +3029,10 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/identifier"
+        },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
         },
         "version": {
           "$ref": "#/$defs/version"
@@ -3434,6 +3468,10 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/identifier"
+        },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
         },
         "version": {
           "$ref": "#/$defs/version"
@@ -4821,6 +4859,10 @@
         "id": {
           "$ref": "#/$defs/identifier"
         },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
+        },
         "version": {
           "$ref": "#/$defs/version"
         },
@@ -5113,6 +5155,37 @@
       },
       "required": [
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "profile": {
+      "type": "object",
+      "description": "Named shared defaults: objects of the named collection that say `profile: <name>` inherit `values` for every field they do not set themselves (maps merge, lists and scalars replace). Expanded when the document is read; this schema validates the expanded document.",
+      "properties": {
+        "applies_to": {
+          "enum": [
+            "entities",
+            "sources",
+            "relationships",
+            "features",
+            "feature_sets",
+            "consumers",
+            "deployments",
+            "training_sets"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "values": {
+          "type": "object",
+          "description": "Any subset of the fields of an object of that collection."
+        }
+      },
+      "required": [
+        "applies_to",
+        "values"
       ],
       "additionalProperties": false
     }

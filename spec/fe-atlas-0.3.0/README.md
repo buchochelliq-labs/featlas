@@ -21,11 +21,12 @@ optional, tool-neutral additions. Everything 0.2.0 says still holds.
 * Persisted joins `persisted_join: {base, relationships}`, star joins only: 14.3.
 * Training sets `training_sets`, with leakage checks: 14.4.
 * Lifecycle and tags (`active`, `deprecated`, `retired`, `replaced_by`): 14.5.
-* Import provenance `imported_from`: 14.6.
+* Profiles: named shared defaults objects inherit, so documents state only what differs: 14.6.
+* Import provenance `imported_from`: 14.7.
 * Draft features `draft_features`, with unverified example rows that become test cases when
-  completed: 14.7.
+  completed: 14.8.
 * Recovered objects for reverse engineering
-  ([`recovered-objects.schema.json`](recovered-objects.schema.json)): 14.8.
-* Every addition is optional and fillable by reverse engineering: 14.9.
+  ([`recovered-objects.schema.json`](recovered-objects.schema.json)): 14.9.
+* Every addition is optional and fillable by reverse engineering: 14.10.
 * Reading 0.2.0, `fe-spec upgrade`, the project digest, and generated YAML
   ([featlas#9](https://github.com/buchochelliq-labs/featlas/issues/9)): 15.

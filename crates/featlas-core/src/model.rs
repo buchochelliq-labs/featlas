@@ -288,6 +288,47 @@ pub struct Build {
     pub depends_on: Vec<String>,
 }
 
+/// Named shared defaults (0.3.0): objects of `applies_to` that name this profile inherit
+/// `values` for every field they do not set. Expanded when a document is read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+    pub applies_to: ProfileTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub values: Map<String, Value>,
+}
+
+/// The collection a profile applies to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProfileTarget {
+    Entities,
+    Sources,
+    Relationships,
+    Features,
+    FeatureSets,
+    Consumers,
+    Deployments,
+    TrainingSets,
+}
+
+impl ProfileTarget {
+    pub const ALL: [(&'static str, ProfileTarget); 8] = [
+        ("entities", ProfileTarget::Entities),
+        ("sources", ProfileTarget::Sources),
+        ("relationships", ProfileTarget::Relationships),
+        ("features", ProfileTarget::Features),
+        ("feature_sets", ProfileTarget::FeatureSets),
+        ("consumers", ProfileTarget::Consumers),
+        ("deployments", ProfileTarget::Deployments),
+        ("training_sets", ProfileTarget::TrainingSets),
+    ];
+    pub fn collection(self) -> &'static str {
+        Self::ALL.iter().find(|(_, t)| *t == self).map(|(c, _)| *c).unwrap_or("")
+    }
+}
+
 /// Where an object is in its life (0.3.0). Metadata: never changes meaning or identity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -372,6 +413,9 @@ pub struct SourceLineage {
 #[serde(deny_unknown_fields)]
 pub struct Source {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -424,6 +468,9 @@ pub struct Population {
 #[serde(deny_unknown_fields)]
 pub struct Entity {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -490,6 +537,9 @@ pub enum Unmatched {
 #[serde(deny_unknown_fields)]
 pub struct Relationship {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -953,6 +1003,9 @@ pub struct FeatureAcceptance {
 #[serde(deny_unknown_fields)]
 pub struct Feature {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -988,6 +1041,9 @@ impl Feature {
 #[serde(deny_unknown_fields)]
 pub struct FeatureSet {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -1082,6 +1138,9 @@ pub enum MissingValuePolicy {
 #[serde(deny_unknown_fields)]
 pub struct Consumer {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -1386,6 +1445,9 @@ pub struct Portability {
 #[serde(deny_unknown_fields)]
 pub struct Deployment {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -1547,6 +1609,9 @@ pub struct Project {
     pub training_sets: Vec<TrainingSet>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub draft_features: Vec<DraftFeature>,
+    /// Named shared defaults (0.3.0); see `crate::profiles`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub profiles: std::collections::BTreeMap<String, Profile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
 }
@@ -1652,6 +1717,9 @@ pub struct Spine {
 #[serde(deny_unknown_fields)]
 pub struct TrainingSet {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,

@@ -27,7 +27,10 @@ pub fn to_yaml(project: &Project) -> String {
 
 /// The project as the JSON value a document would parse to.
 pub fn to_value(project: &Project) -> Value {
-    serde_json::to_value(project).expect("model serialises")
+    let mut v = serde_json::to_value(project).expect("model serialises");
+    // Objects that name a profile omit the fields their profile supplies (spec 0.3.0).
+    crate::profiles::compact(&mut v);
+    v
 }
 
 /// Write the project as YAML and run the full staged validation (parse, schema, references and

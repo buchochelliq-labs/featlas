@@ -27,6 +27,7 @@ pub mod migration;
 pub mod model;
 pub mod parse;
 pub mod plan;
+pub mod profiles;
 pub mod recovered;
 pub mod schema;
 pub mod spec;

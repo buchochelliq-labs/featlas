@@ -167,5 +167,6 @@ The current kit's report is authoritative about its own observed execution. This
 | FEA-TRAIN-002 | A label is never read by a feature (leakage): no feature input may be a copy (`derivation: copy`, transitively) of the same column as a label, so the label, the column it was copied from and other copies of it are all excluded; computed origins are not followed. | References | error |
 | FEA-TRAIN-003 | Every feature is read as of the spine row's timestamp (leakage). A missing spine timestamp, or a persisted join over the current rows of a versioned source, is a warning. | References | error, warning |
 | FEA-LIFE-001 | A lifecycle replacement is a declared object of the same kind and version; using a deprecated object warns, using a retired one is an error. | References | error, warning |
+| FEA-PROF-001 | A named profile exists and applies to the object's collection; profiles are expanded before schema validation and never change identities. | Schema | error |
 | FEA-DRAFT-001 | Draft features validate loosely and list what is missing; their recovered examples are checked loosely and never executed until the draft is completed (then they become acceptance cases); planning and generation refuse drafts. | References, Planning | info, warning, error |
 | FEA-REV-001 | Recovered objects match `featlas.recovered/v1` and its schema. | Schema | error |

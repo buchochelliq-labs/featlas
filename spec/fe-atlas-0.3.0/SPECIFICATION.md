@@ -409,7 +409,37 @@ Using a `deprecated` object (as a feature dependency, feature-set member, traini
 consumer feature set or deployment output) is a warning that names the replacement; using a
 `retired` one is an error. Lifecycle and tags are metadata and never change identities.
 
-### 14.6 Import provenance (`imported_from`)
+### 14.6 Profiles (`profiles`, `profile`)
+
+Shared defaults, so a document states only what differs. A profile names the collection it
+applies to and any subset of the fields of an object there. An object that names the profile
+inherits every field it does not set itself: maps merge (recursively), and lists and plain values
+are replaced, never merged.
+
+```yaml
+profiles:
+  standard_source:
+    applies_to: sources          # entities, sources, relationships, features, feature_sets,
+                                 # consumers, deployments or training_sets
+    description: Append-only, rejected bad rows, one-year retention.
+    values:
+      quality: {null_key_policy: reject, invalid_row_policy: reject, max_lateness_seconds: 86400}
+      retention: {raw_seconds: 31536000, revision_history_seconds: 31536000}
+sources:
+- id: orders
+  profile: standard_source
+  quality: {max_lateness_seconds: 3600}   # overrides one value; the rest comes from the profile
+```
+
+**FEA-PROF-001** (errors): a named profile exists and applies to the object's collection.
+Profiles are expanded when a document is read, before schema validation, so every check, plan
+and identity sees complete objects: how a document is written never changes identities, and the
+`profile` name itself is metadata. FE Atlas writes documents compacted again (each object keeps
+only what differs from its profile). The JSON Schema describes the expanded document, so an
+editor validating a raw document with profiles against it will report the inherited fields as
+missing; validate with FE Atlas instead.
+
+### 14.7 Import provenance (`imported_from`)
 
 Sources, entities, relationships, features, feature sets and training sets may say where reverse
 engineering imported them from. Tool-neutral metadata: it never changes meaning or identity.
@@ -424,7 +454,7 @@ imported_from:
   imported_at: '2026-12-01T00:00:00Z'                        # optional
 ```
 
-### 14.7 Draft features (`draft_features`)
+### 14.8 Draft features (`draft_features`)
 
 A recovered feature whose contract is not complete yet. Only `id` and `missing` (a non-empty list
 of what is still needed) are required; `version`, `name`, `description`, `entity`, a partial
@@ -463,7 +493,7 @@ list a draft (warning). Planning refuses any deployment that publishes a draft
 and moved to `features`. Drafts are kept apart from `features` so the complete feature contract
 stays strict.
 
-### 14.8 Recovered objects (`recovered-objects.schema.json`)
+### 14.9 Recovered objects (`recovered-objects.schema.json`)
 
 **FEA-REV-001**: recovered objects match `featlas.recovered/v1` and its schema; problems are
 reported with JSON-pointer paths. Not part of a spec document: the tool-neutral JSON (`featlas.recovered/v1`) that
@@ -472,7 +502,7 @@ feature views, training sets, decisions and unsupported constructs, each with op
 `imported_from`. Schema: [`recovered-objects.schema.json`](recovered-objects.schema.json),
 generated from the Rust types.
 
-### 14.9 Designed to be filled by reverse engineering
+### 14.10 Designed to be filled by reverse engineering
 
 Every 0.3.0 addition is optional, and inside them only what an importer can always recover is
 required: `build.tool`, `imported_from.kind/location/confidence`, a training set's spine source
