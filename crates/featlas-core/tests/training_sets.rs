@@ -98,10 +98,8 @@ fn a_feature_that_reads_a_label_through_a_persisted_table_is_leakage() {
         .iter_mut()
         .find(|s| s.id == "customer_orders")
         .unwrap();
-    co.lineage.upstream_columns[3].origin = Origin::Column(SourceColumnRef {
-        source: "churn_labels".into(),
-        column: "churned".into(),
-    });
+    co.lineage.upstream_columns[3].origin =
+        Origin::Column(SourceColumnRef::copy("churn_labels", "churned"));
     let d = training_diagnostics(&p);
     assert!(
         d.iter().any(|x| x.code == "TRAINING_LABEL_AS_FEATURE"
@@ -151,10 +149,7 @@ fn label_from(source: &str, column: &str) -> Project {
         .iter_mut()
         .find(|u| u.column == "churned")
         .unwrap();
-    u.origin = Origin::Column(SourceColumnRef {
-        source: source.into(),
-        column: column.into(),
-    });
+    u.origin = Origin::Column(SourceColumnRef::copy(source, column));
     p
 }
 
@@ -201,4 +196,35 @@ fn a_label_from_an_unrelated_column_is_not_leakage() {
         !d.iter().any(|x| x.code == "TRAINING_LABEL_AS_FEATURE"),
         "{d:#?}"
     );
+}
+
+#[test]
+fn a_label_computed_from_a_column_is_not_a_copy_and_not_leakage() {
+    use featlas_core::model::Derivation;
+    // churned is computed from customer_orders.amount (e.g. future spend), not copied from it.
+    let mut p = label_from("customer_orders", "amount");
+    let spine = p
+        .sources
+        .iter_mut()
+        .find(|s| s.id == "churn_labels")
+        .unwrap();
+    let u = spine
+        .lineage
+        .upstream_columns
+        .iter_mut()
+        .find(|u| u.column == "churned")
+        .unwrap();
+    if let Origin::Column(r) = &mut u.origin {
+        r.derivation = Derivation::Computed;
+    }
+    let d = training_diagnostics(&p);
+    assert!(
+        !d.iter().any(|x| x.code == "TRAINING_LABEL_AS_FEATURE"),
+        "{d:#?}"
+    );
+    // Lineage still records the upstream column.
+    let l = featlas_core::lineage::source_lineage(&p, ["churn_labels"]);
+    assert!(l.sources[0]
+        .upstream_sources
+        .contains(&"customer_orders".to_string()));
 }

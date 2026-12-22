@@ -108,6 +108,17 @@ pub fn join_diagnostics(p: &Project) -> Vec<Diagnostic> {
                 );
                 continue;
             };
+            if !r.derivation.is_copy() {
+                err(
+                    "PERSISTED_JOIN_COLUMN_ORIGIN",
+                    path,
+                    format!(
+                        "Column {} is computed from {}.{}, but a persisted join only copies columns; use derivation: copy",
+                        c.name, r.source, r.column
+                    ),
+                );
+                continue;
+            }
             let Some(side) = sides.get(&r.source) else {
                 err(
                     "PERSISTED_JOIN_COLUMN_ORIGIN",
