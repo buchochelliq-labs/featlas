@@ -743,14 +743,17 @@
         "lineage": {
           "$ref": "#/$defs/sourceLineage"
         },
-        "extensions": {
-          "$ref": "#/$defs/extensions"
-        },
         "build": {
           "$ref": "#/$defs/build"
         },
         "persisted_join": {
           "$ref": "#/$defs/persistedJoin"
+        },
+        "imported_from": {
+          "$ref": "#/$defs/importedFrom"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
         }
       },
       "required": [
@@ -874,6 +877,9 @@
         },
         "population": {
           "$ref": "#/$defs/population"
+        },
+        "imported_from": {
+          "$ref": "#/$defs/importedFrom"
         },
         "extensions": {
           "$ref": "#/$defs/extensions"
@@ -1046,6 +1052,9 @@
         },
         "temporal": {
           "$ref": "#/$defs/relationshipTemporal"
+        },
+        "imported_from": {
+          "$ref": "#/$defs/importedFrom"
         },
         "extensions": {
           "$ref": "#/$defs/extensions"
@@ -2745,6 +2754,9 @@
         "acceptance": {
           "$ref": "#/$defs/featureAcceptance"
         },
+        "imported_from": {
+          "$ref": "#/$defs/importedFrom"
+        },
         "extensions": {
           "$ref": "#/$defs/extensions"
         }
@@ -2808,6 +2820,9 @@
         "publication": {
           "const": "atomic",
           "description": "All values in one entity/as-of snapshot become visible together."
+        },
+        "imported_from": {
+          "$ref": "#/$defs/importedFrom"
         },
         "extensions": {
           "$ref": "#/$defs/extensions"
@@ -4667,7 +4682,7 @@
         "reference": {
           "type": "string",
           "minLength": 1,
-          "description": "Model or reference id of this table within the tool."
+          "description": "Model or reference id of this table within the tool. Optional: unknown when reverse engineering cannot recover it."
         },
         "depends_on": {
           "type": "array",
@@ -4676,13 +4691,11 @@
             "minLength": 1
           },
           "uniqueItems": true,
-          "description": "References (in the same tool) this table is built from; a reference equal to another source's build reference links the two."
+          "description": "References (in the same tool) this table is built from; a reference equal to another source's build reference links the two. Optional; empty when unknown."
         }
       },
       "required": [
-        "tool",
-        "reference",
-        "depends_on"
+        "tool"
       ],
       "additionalProperties": false
     },
@@ -4745,23 +4758,21 @@
         },
         "timestamp_column": {
           "$ref": "#/$defs/columnName",
-          "description": "Prediction time of the row; every feature is evaluated as of it."
+          "description": "Prediction time of the row; every feature is evaluated as of it. Optional only so a recovered training set without one can be recorded: it is then flagged as not point in time."
         },
         "labels": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/columnName"
           },
-          "minItems": 1,
+          "minItems": 0,
           "uniqueItems": true,
-          "description": "Label columns. Never features."
+          "description": "Label columns, never features. May be empty (for example a scoring spine, or a recovered training set whose label is unknown)."
         }
       },
       "required": [
         "source",
-        "entity_keys",
-        "timestamp_column",
-        "labels"
+        "entity_keys"
       ],
       "additionalProperties": false
     },
@@ -4802,6 +4813,9 @@
           "minItems": 1,
           "uniqueItems": true
         },
+        "imported_from": {
+          "$ref": "#/$defs/importedFrom"
+        },
         "extensions": {
           "$ref": "#/$defs/extensions"
         }
@@ -4815,6 +4829,50 @@
         "entity",
         "spine",
         "features"
+      ],
+      "additionalProperties": false
+    },
+    "importedFrom": {
+      "type": "object",
+      "description": "Where reverse engineering imported this object from. Tool-neutral metadata: never changes meaning or identity.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What was read: table, feature_table, feature_view, model, script, notebook, ..."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where: table name, model URI, file path or URL."
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Within it: cell, line range, function or statement."
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The importer, or the tool that owns the object."
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "unknown"
+          ],
+          "description": "How sure the importer is about the recovered definition."
+        },
+        "imported_at": {
+          "$ref": "#/$defs/utcTimestamp"
+        }
+      },
+      "required": [
+        "kind",
+        "location",
+        "confidence"
       ],
       "additionalProperties": false
     }

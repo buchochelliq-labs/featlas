@@ -83,7 +83,7 @@ pub fn upstream_edges(p: &Project, s: &Source) -> BTreeSet<String> {
                 if other
                     .build
                     .as_ref()
-                    .is_some_and(|ob| ob.tool == b.tool && &ob.reference == d)
+                    .is_some_and(|ob| ob.tool == b.tool && ob.reference.as_ref() == Some(d))
                 {
                     up.insert(other.id.clone());
                 }
@@ -227,8 +227,12 @@ pub fn lineage_diagnostics(p: &Project) -> Vec<Diagnostic> {
     // One build reference per tool (and project) identifies one table.
     let mut refs: BTreeMap<(String, Option<String>, String), Vec<usize>> = BTreeMap::new();
     for (si, s) in p.sources.iter().enumerate() {
-        if let Some(b) = &s.build {
-            refs.entry((b.tool.clone(), b.project.clone(), b.reference.clone()))
+        if let Some((b, r)) = s
+            .build
+            .as_ref()
+            .and_then(|b| b.reference.as_ref().map(|r| (b, r)))
+        {
+            refs.entry((b.tool.clone(), b.project.clone(), r.clone()))
                 .or_default()
                 .push(si);
         }
@@ -262,9 +266,11 @@ pub fn lineage_diagnostics(p: &Project) -> Vec<Diagnostic> {
                 .iter()
                 .any(|u| u.origin.column_ref().is_some_and(|r| r.source == s.id))
                 || s.persisted_join.as_ref().is_some_and(|j| j.base == s.id)
-                || s.build
-                    .as_ref()
-                    .is_some_and(|b| b.depends_on.contains(&b.reference));
+                || s.build.as_ref().is_some_and(|b| {
+                    b.reference
+                        .as_ref()
+                        .is_some_and(|r| b.depends_on.contains(r))
+                });
             if self_ref {
                 e.insert(s.id.clone());
             }

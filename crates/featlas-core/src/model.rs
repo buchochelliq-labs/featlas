@@ -255,8 +255,40 @@ pub struct Build {
     pub tool: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
-    pub reference: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
+}
+
+/// How sure an importer is about what it recovered (0.3.0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Confidence {
+    High,
+    Medium,
+    Low,
+    Unknown,
+}
+
+/// Where an object was imported from by reverse engineering (0.3.0). Tool-neutral metadata:
+/// it never changes meaning or identity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImportedFrom {
+    /// What was read: a table, feature table, feature view, model, script, notebook, ...
+    pub kind: String,
+    /// Where: a table name, model URI, file path or URL.
+    pub location: String,
+    /// Within it: a cell, line range, function or SQL statement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// The importer or the tool that owns the object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    pub confidence: Confidence,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_at: Option<String>,
 }
 
 /// The source persists a join of declared sources (0.3.0).
@@ -294,6 +326,8 @@ pub struct Source {
     pub build: Option<Build>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persisted_join: Option<PersistedJoin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
 }
@@ -335,6 +369,8 @@ pub struct Entity {
     pub owner: String,
     pub keys: Vec<EntityKey>,
     pub population: Population,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
 }
@@ -405,6 +441,8 @@ pub struct Relationship {
     pub unmatched: Unmatched,
     pub multiple_matches: String,
     pub temporal: RelationshipTemporal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
 }
@@ -869,6 +907,8 @@ pub struct Feature {
     pub quality: FeatureQuality,
     pub history: History,
     pub acceptance: FeatureAcceptance,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
 }
@@ -890,6 +930,8 @@ pub struct FeatureSet {
     pub entity: String,
     pub features: Vec<NamedFeatureRef>,
     pub publication: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
 }
@@ -1452,7 +1494,11 @@ pub struct SpineKey {
 pub struct Spine {
     pub source: String,
     pub entity_keys: Vec<SpineKey>,
-    pub timestamp_column: String,
+    /// Prediction time. Optional only so recovered training sets without one can be recorded;
+    /// without it features are not point in time (warning, no generated code).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_column: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<String>,
 }
 
@@ -1469,6 +1515,8 @@ pub struct TrainingSet {
     pub entity: String,
     pub spine: Spine,
     pub features: Vec<FeatureRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
 }

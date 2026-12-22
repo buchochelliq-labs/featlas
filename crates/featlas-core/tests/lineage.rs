@@ -64,7 +64,7 @@ fn feature_lineage_reaches_the_original_sources_through_the_feature_table() {
     );
     let b = co.build.as_ref().unwrap();
     assert_eq!(
-        (b.tool.as_str(), b.reference.as_str()),
+        (b.tool.as_str(), b.reference.as_deref().unwrap_or_default()),
         ("dbt", "model.shop.customer_orders")
     );
     let orders = l.sources.iter().find(|s| s.source == "orders").unwrap();
@@ -197,7 +197,7 @@ fn build_provenance_is_metadata_and_does_not_change_identities() {
     let p = example();
     let mut q = p.clone();
     let b = q.sources.iter_mut().find(|s| s.id == "customer_orders").unwrap().build.as_mut().unwrap();
-    b.reference = "models/renamed".into();
+    b.reference = Some("models/renamed".into());
     b.depends_on.push("models/other".into());
     let (a, b) = (logical_identities(&p), logical_identities(&q));
     assert_eq!(a.sources, b.sources);

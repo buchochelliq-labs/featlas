@@ -33,7 +33,7 @@ fn the_example_training_set_is_valid() {
 fn structural_errors_are_reported_with_paths() {
     let mut p = example();
     let ts = &mut p.training_sets[0];
-    ts.spine.timestamp_column = "label_known_at_typo".into();
+    ts.spine.timestamp_column = Some("label_known_at_typo".into());
     ts.spine.labels.push("customer_id".into());
     ts.spine.entity_keys[0].entity_key = "cust".into();
     ts.features.push(FeatureRef {
@@ -57,7 +57,7 @@ fn structural_errors_are_reported_with_paths() {
 #[test]
 fn the_spine_timestamp_must_be_a_timestamp() {
     let mut p = example();
-    p.training_sets[0].spine.timestamp_column = "churned".into();
+    p.training_sets[0].spine.timestamp_column = Some("churned".into());
     p.training_sets[0].spine.labels = vec!["label_known_at".into()];
     assert!(
         codes(&p)

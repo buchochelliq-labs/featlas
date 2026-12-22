@@ -5,7 +5,8 @@
 //! row's timestamp (point in time), with the same semantics as any feature in the spec. Checks:
 //!
 //! * structure (FEA-TRAIN-001): ids, entity, spine source and columns, key types, a timestamp
-//!   column of type timestamp, labels distinct from keys and timestamp, features of the entity;
+//!   column of type timestamp (optional only for recovered training sets: a missing one is a
+//!   leakage warning), labels distinct from keys and timestamp, features of the entity;
 //! * a label is never a feature (FEA-TRAIN-002): no feature, or feature it depends on, reads a
 //!   label column, directly or through column origins of persisted tables;
 //! * no feature sees data after the row's timestamp (FEA-TRAIN-003): every feature (and
@@ -81,11 +82,23 @@ pub fn training_diagnostics(p: &Project) -> Vec<Diagnostic> {
                 }
                 c
             };
-            if let Some(c) = col(
-                &sp.timestamp_column,
-                format!("{base}/spine/timestamp_column"),
-                &mut out,
-            ) {
+            let tcol = sp
+                .timestamp_column
+                .as_deref()
+                .and_then(|t| col(t, format!("{base}/spine/timestamp_column"), &mut out));
+            if sp.timestamp_column.is_none() {
+                out.push(
+                    d(
+                        "TRAINING_SPINE_NO_TIMESTAMP",
+                        "FEA-TRAIN-003",
+                        format!("{base}/spine"),
+                        "The spine has no timestamp column, so features cannot be read as of each row's time (leakage risk); add one before training".into(),
+                        ts,
+                    )
+                    .warning(),
+                );
+            }
+            if let Some(c) = tcol {
                 if c.ty != LogicalType::Timestamp {
                     out.push(d(
                         "TRAINING_SPINE_TIMESTAMP_TYPE",
@@ -161,7 +174,7 @@ pub fn training_diagnostics(p: &Project) -> Vec<Diagnostic> {
         }
         let keys: BTreeSet<&str> = sp.entity_keys.iter().map(|k| k.column.as_str()).collect();
         for (k, l) in sp.labels.iter().enumerate() {
-            if keys.contains(l.as_str()) || *l == sp.timestamp_column {
+            if keys.contains(l.as_str()) || sp.timestamp_column.as_deref() == Some(l.as_str()) {
                 out.push(d(
                     "TRAINING_LABEL_OVERLAP",
                     "FEA-TRAIN-001",

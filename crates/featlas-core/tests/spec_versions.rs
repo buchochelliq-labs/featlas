@@ -58,7 +58,7 @@ fn the_0_3_0_additions_are_rejected_in_a_document_that_declares_0_2_0() {
     p.sources[0].build = Some(featlas_core::model::Build {
         tool: "make".into(),
         project: None,
-        reference: "registry".into(),
+        reference: Some("registry".into()),
         depends_on: vec![],
     });
     let report = check_model(&p);

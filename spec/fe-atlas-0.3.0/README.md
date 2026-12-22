@@ -46,8 +46,9 @@ build:
   depends_on: [models/stg_orders]
 ```
 
-A `depends_on` entry equal to another source's `build.reference` (same `tool`) links the two
-sources; other entries are external references, kept as text. **FEA-BUILD-001** (warning): one
+Only `tool` is required (it may be `unknown`); `project`, `reference` and `depends_on` are
+optional, because reverse engineering cannot always recover them. A `depends_on` entry equal to
+another source's `build.reference` (same `tool`) links the two sources; other entries are external references, kept as text. **FEA-BUILD-001** (warning): one
 `tool`/`project`/`reference` identifies one source. Tool-specific meaning belongs in an adapter or
 an extension, never in the core spec.
 
@@ -93,6 +94,10 @@ training_sets:
   - {feature: customer.order_count_7d, version: 1.0.0}
 ```
 
+`labels` may be empty (a scoring spine, or a recovered training set whose label is unknown).
+`timestamp_column` is optional only so that a recovered training set without one can be recorded;
+it is then flagged (warning) as not point in time, and no platform code is generated for it.
+
 Point-in-time meaning: for each spine row, every feature takes the value the spec defines at
 `as_of` = the row's `timestamp_column` (the same as-of semantics as any feature: only source data
 available at that instant).
@@ -106,6 +111,28 @@ available at that instant).
   the `as_of` availability cutoff and source-as-known reconstruction. A warning when a feature
   reads a persisted join that joins the current rows of a versioned source without an `as_of`
   relationship (its values may come from after the row's time).
+
+### Import provenance (`imported_from`)
+
+Sources, entities, relationships, features, feature sets and training sets may say where reverse
+engineering imported them from. Tool-neutral metadata: it never changes meaning or identity.
+
+```yaml
+imported_from:
+  kind: feature_view               # table, feature_table, feature_view, model, script, notebook, ...
+  location: main.features.order_count_7d
+  detail: create_feature call in notebooks/features.py, cell 3   # optional
+  tool: example-importer                                     # optional
+  confidence: medium               # high | medium | low | unknown
+  imported_at: '2026-12-01T00:00:00Z'                        # optional
+```
+
+### Designed to be filled by reverse engineering
+
+Every 0.3.0 addition is optional, and inside them only what an importer can always recover is
+required: `build.tool`, `imported_from.kind/location/confidence`, a training set's spine source
+and entity keys. Unknown text values (an origin, an owner, a description) may be written as
+`unknown`. Origins an importer cannot resolve to a declared column stay text.
 
 ## Reading 0.2.0 documents and upgrading
 

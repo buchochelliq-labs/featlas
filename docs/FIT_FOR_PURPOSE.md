@@ -44,7 +44,7 @@ that belong to the owner.
 | Suite | Before (main) | After round 1 | After round 2 |
 | --- | --- | --- | --- |
 | `cargo build --workspace` | builds | builds | builds |
-| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 115 passed, 0 failed |
+| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed |
 | Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | 112 passed, 12 skipped, 0 errors |
 | Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) |
 
@@ -121,6 +121,84 @@ README, `docs/status.md`, the Databricks guide and the runbook still said featur
 > place for changed paths, or a comment-preserving YAML library), with round-trip tests on
 > commented documents. Relates to Metaforge #91.
 
+## Reverse engineering readiness
+
+The owner's later constraint: FE Atlas (and Metaforge through it) must eventually turn existing
+work into the spec: feature tables and feature views in a workspace, the feature definitions
+logged with models, and Python/SQL scripts and notebooks (`fe.create_feature`, `FeatureLookup`,
+`create_training_set`, plain SQL joins and aggregations). Nothing was built for that yet; the spec
+was checked so nothing blocks it.
+
+### What the spec now allows (built in this round, with tests)
+
+* **Only recoverable things are required.** `build` needs only `tool` (may be `unknown`);
+  `reference` and `depends_on` are optional. A training set may have no labels (scoring spines,
+  unknown label) and even no timestamp: that is a warning (`TRAINING_SPINE_NO_TIMESTAMP`, leakage
+  risk) and no platform code is generated, but the recovered object can be recorded. Origins
+  that can't be resolved stay text (`unknown` is fine).
+* **Where an object came from.** Sources, entities, relationships, features, feature sets and
+  training sets may carry `imported_from: {kind, location, detail?, tool?, confidence,
+  imported_at?}`, with `confidence` one of `high`, `medium`, `low`, `unknown`. It is metadata:
+  it never changes identities (tested).
+* Tests: `crates/featlas-core/tests/reverse_readiness.rs` and a Databricks test for training sets
+  without a label or timestamp (`crates/featlas-api/tests/databricks_codegen.rs`). Both failed
+  before.
+
+Still required by the 0.2.0 base, which importers must fill with their best value or `unknown`:
+names, descriptions and owners, every source column's lineage entry, source time columns
+(event and availability time), retention, and each feature's full contract (window, missingness,
+history, quality). These are what make a feature exact. An importer that cannot recover them
+should say so in its report and use `imported_from.confidence: low`, rather than the spec
+silently guessing. Making them optional would let invalid features through; that is a decision
+for you (question 7).
+
+### How `featlas_reverse` (Python) fits the new shapes
+
+| Need | Today | Needed for 0.3.0 |
+| --- | --- | --- |
+| Spec version | Drafts 0.3.0 (changed in this branch); drafts validate | — |
+| SQL that builds a wide feature table | Yes: aggregates, filters, windows, CTEs, recency, lookups, derived ratios (sqlglot, Databricks dialect) | — |
+| Joins in the SQL | Become relationships plus joins inside each feature | When the target is Feature Views: emit a `persisted_join` source and features over it |
+| Column origins | Text `"<table>.<column>"` | `{source, column}` when the table is a declared source |
+| Build provenance | Not recorded | Fill `build` from a build tool's manifest or job definition when given |
+| Import provenance | Assumptions and questions in a separate report | Also set `imported_from` (legacy table, SQL file and statement, confidence from the report) |
+| `fe.create_feature`, `Feature(...)`, `FeatureLookup`, `create_training_set` in Python | Not read | Parse Python (AST) and notebooks; map to features, feature sets and training sets |
+| Feature definitions logged with models | Not read | Read the model's stored feature spec; map to a training set and its features |
+| Workspace objects (feature tables, feature views) | Reads table descriptions only (`describe.from_spark`) | List feature tables, keys, timeseries columns and feature views (read-only) |
+| Several scripts or statements | One query per run | Many files, cross-file lineage |
+
+### Should it move to Rust?
+
+Recommendation: **split it, rather than move it all.**
+
+* Move the **drafting** (turning recovered facts into spec objects, the decisions and the
+  assumptions/questions report) into the Rust core, behind a tool-neutral "recovered objects"
+  JSON format. Metaforge then gets drafting through the same library and API it already uses,
+  with one implementation of the rules.
+* Keep the **extractors** pluggable and allowed in Python: SQL analysis relies on sqlglot, which
+  has no equal in Rust today (`sqlparser-rs` covers less of the Databricks dialect), and reading
+  Python code, notebooks and models is easiest in Python. Extractors emit the recovered-objects
+  JSON; a Rust extractor can replace one later without changing the drafter.
+* Workspace reading needs credentials and belongs in an adapter (outside the core), not in the
+  library Metaforge links.
+
+### Suggested follow-up issues (not opened)
+
+1. **Recovered-objects format and Rust drafter**: define the tool-neutral intermediate JSON
+   (with `imported_from` and confidence); port `draft.py` to `featlas_core`; keep Python as an
+   extractor.
+2. **Drafter: persisted joins and origin objects**: emit `persisted_join` sources and
+   `{source, column}` origins when targeting Feature Views; fill `imported_from`.
+3. **Extractor: Python feature code and notebooks**: `fe.create_feature`, `Feature(...)`,
+   `FeatureLookup`, `create_training_set` (AST), Databricks notebook source and `.ipynb`.
+4. **Extractor: features logged with models**: read a logged model's feature spec into a
+   training set.
+5. **Extractor: workspace inventory (Databricks adapter, read-only)**: feature tables, keys,
+   timeseries columns, feature views (`fe.list_features`), with lineage; Metaforge #87.
+6. **Extractor: build-tool manifests**: fill `build` from a build tool's project files (for
+   example a dbt manifest), as an adapter or extension, never core.
+7. **Round-trip tests for importers**: generated code → re-imported spec → same identities.
+
 ## What remains
 
 * **#7, live acceptance on Azure Databricks**: not attempted (needs credentials). None of the
@@ -163,3 +241,8 @@ All seven were answered (see the table above).
 6. **The normative text.** 0.3.0 reuses the 0.2.0 specification text by reference and adds its own
    rules. Do you want the 0.2.0 text copied into an FE Atlas-owned document (after checking its
    licence), or is the reference enough?
+7. **Required fields from 0.2.0.** Should recovered features be allowed with parts of their
+   contract unknown (for example a `draft`/`incomplete` status that validates loosely and is never
+   planned or generated), or must importers always produce complete features?
+8. **Reverse engineering in Rust.** Do you agree with the split above (drafter in Rust, extractors
+   pluggable and allowed in Python)?

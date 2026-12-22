@@ -109,3 +109,25 @@ fn upgrade_and_plain_join_sql_are_in_the_api() {
         featlas_api::persisted_join_sql(example().as_bytes(), Format::Yaml, "orders").unwrap_err();
     assert_eq!(e.code, "PERSISTED_JOIN_UNAVAILABLE");
 }
+
+#[test]
+fn recovered_training_sets_without_a_label_or_timestamp() {
+    // No label (for example a scoring spine): code with label=None.
+    let g = generate(&example().replacen("    labels:\n    - churned\n", "", 1));
+    let py = g["files"]["databricks/training_sets/churn_training.py"]
+        .as_str()
+        .expect("code without a label");
+    assert!(
+        py.contains("LABEL = None") && !py.contains("F.col(\"churned\")"),
+        "{py}"
+    );
+    // No timestamp: not point in time, so no code, and the reason says why.
+    let g = generate(&example().replacen("    timestamp_column: prediction_at\n", "", 1));
+    assert!(g["files"]
+        .get("databricks/training_sets/churn_training.py")
+        .is_none());
+    let report = g["files"]["databricks/training_sets/churn_training.json"]
+        .as_str()
+        .unwrap();
+    assert!(report.contains("no timestamp column"), "{report}");
+}
