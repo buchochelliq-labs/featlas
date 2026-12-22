@@ -4,6 +4,7 @@ From 0.3.0 FE Atlas owns the feature engineering specification. 0.3.0 is the ven
 [Feature Engineering Specification 0.2.0](../feature-engineering-spec-v0.2.0/) plus a few
 optional, tool-neutral additions. Everything 0.2.0 says still holds.
 
+* **New here?** Start with the plain-language [PRIMER.md](PRIMER.md) (non-normative).
 * **Schema:** [`schema.json`](schema.json) (JSON Schema Draft 2020-12, `$id`
   `https://github.com/buchochelliq-labs/featlas/spec/fe-atlas-0.3.0/schema.json`). It is
   self-contained, embedded in `featlas-core`, and checked by tests against the Rust model types
