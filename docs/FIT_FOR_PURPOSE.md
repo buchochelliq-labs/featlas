@@ -6,39 +6,47 @@ that belong to the owner.
 
 ## The short answer
 
-**Mostly yes, with three gaps closed in this branch and a few decisions left for you.**
+**Yes for what Metaforge needs to start, after two rounds of work in this branch.**
 
-* Metaforge can now use FE Atlas as a Rust library: read a spec, write one back without losing
-  anything, and get validation problems with a code, a message and the exact place they apply.
-* The production shape (dbt sources → persisted-join feature table → feature views → point-in-time
-  training) can be written down, validated and tested, and lineage is traced back through every
-  step. There is a worked example.
-* The Databricks adapter now writes the `fe.create_feature` code for feature views, not just a
-  description of them.
-* Still open: running that new code on a real workspace (needs credentials, issue #7), generated
-  training-set code, and a few design choices listed at the end.
+* **Round 1** (review): Metaforge can use FE Atlas as a Rust library (read, write back without
+  loss, validation problems with a code, message and place); feature views over a persisted join
+  can be written down with lineage; the Databricks adapter writes `fe.create_feature` code.
+* **Round 2** (your answers to the seven questions, plus a JSON Schema): FE Atlas now has its own
+  spec version, **0.3.0**, with a published JSON Schema. It adds tool-neutral build provenance,
+  explicit column origins, persisted joins (with generated join SQL) and training sets (with
+  leakage checks and generated `fe.create_training_set` code). 0.2.0 documents are still read.
+* Still open: running the generated Databricks code on a real workspace (needs credentials,
+  issue #7), the GitHub issue for keeping comments in hand-edited YAML (drafted, not yet filed),
+  and a few new questions at the end.
 
 ## What a few words mean here
 
 * **Spec**: the YAML document that describes features. FE Atlas defines its format.
-* **Source**: a table features read. It can be built by dbt or be a plain existing table.
+* **Source**: a table features read. It can be built by a tool (for example dbt) or be a plain
+  existing table.
 * **Feature table (persisted join)**: Databricks feature views read only one table, so when a
   feature needs data from two tables, the join is saved into a table first (often by dbt).
 * **Feature view**: a Databricks definition such as "sum of `amount` over the last 7 days per
   customer", created with `fe.create_feature`.
 * **Point in time**: a feature is worked out using only what was known at a given moment, so a
   model is never trained on information from the future.
+* **Training set**: rows to learn from (who, when, and the answer, called the *label*) plus the
+  features of each row as of its time.
+* **Leakage**: when a model sees something during training that it could not know at prediction
+  time, such as the label itself or data from after the row's time.
+* **JSON Schema**: a machine-readable description of the YAML format that editors and tools can
+  check documents against.
 
 ## What was checked
 
 ### Tests (run locally; GitHub Actions on this account cannot run)
 
-| Suite | Before (main) | After (this branch) |
-| --- | --- | --- |
-| `cargo build --workspace` | builds | builds |
-| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed (12 new) |
-| Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped, 0 errors (1 new test) |
-| Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | build, all tests pass |
+| Suite | Before (main) | After round 1 | After round 2 |
+| --- | --- | --- | --- |
+| `cargo build --workspace` | builds | builds | builds |
+| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 115 passed, 0 failed |
+| Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | PYTEST_AFTER |
+| Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) |
 
 The 8 errors in the first run were all in `test_local_delta_publication.py`: Spark could not
 start because fetching the delta-spark package from `repos.spark-packages.org` was blocked by this
@@ -50,10 +58,10 @@ Databricks workspace or optional extras; none were run and no Databricks profile
 
 | Layer | Can the spec express it? | Notes |
 | --- | --- | --- |
-| 1. Sources, incl. dbt lineage | **Yes** (after this branch) | Column lineage already existed as text. Now an origin like `orders.amount` that names a declared source is followed as a real link, and dbt provenance is recorded in the `dev.featlas:dbt` extension (metadata only). |
-| 2. Persisted-join feature tables | **Yes**, as a source built from other sources | FE Atlas describes the persisted table and its lineage; it does not itself generate the dbt/SQL that builds the join (see questions). |
+| 1. Sources, incl. build lineage | **Yes** (spec 0.3.0) | Column `origin: {source, column}` links a column to a declared source; `build: {tool, project, reference, depends_on}` records how a table is built, for any tool (dbt or other). |
+| 2. Persisted-join feature tables | **Yes** (spec 0.3.0) | `persisted_join: {base, relationships}`; FE Atlas writes the join `SELECT` (plain SQL, and Databricks SQL in the adapter). |
 | 3. Feature views over them | **Yes** | Windowed aggregations over the feature table; the Databricks adapter maps each one exactly or says why not, and now writes `fe.create_feature` code. |
-| 4. Point-in-time training and scoring | **Yes in the core** | Consumers read features as of each row's time; labels look forward and are only built once their window is complete. Generated `fe.create_training_set` code does not exist yet (Metaforge #85). |
+| 4. Point-in-time training and scoring | **Yes** (spec 0.3.0) | `training_sets` (spine, keys, timestamp, labels, features) with leakage checks; the Databricks adapter writes `fe.create_training_set` code. |
 
 ### The core as a library for Metaforge
 
@@ -70,15 +78,15 @@ Databricks workspace or optional extras; none were run and no Databricks profile
 README, `docs/status.md`, the Databricks guide and the runbook still said feature views were
 "not implemented", while the code maps them and a live run verified the values. Fixed.
 
-## What was fixed (each with a test that failed before and passes now)
+## Round 1: what was fixed (each with a test that failed before and passes now)
 
 1. **Write a spec back from the model** (Metaforge #83, #91). New `featlas_core::emit` module.
    Test `crates/featlas-core/tests/roundtrip.rs`: every example survives YAML and JSON round trips
    unchanged; awkward strings (`yes`, `1.0`, `2026-01-01`, `a: b`, ...) are quoted correctly;
    `check_model` returns located, serialisable errors.
 2. **Feature views over a persisted feature table, with lineage** (FE Atlas #8). New example
-   `examples/persisted_join/` (orders from dbt + customers table → `customer_orders` feature table
-   → five 7-day features). It validates and passes 10/10 cases whose expected values were worked
+   `examples/persisted_join/` (orders built by a tool + customers table → `customer_orders` feature
+   table → five 7-day features). It validates and passes 10/10 cases whose expected values were worked
    out by hand. New `featlas_core::lineage`, shown by `fe-spec explain`. Tests
    `crates/featlas-core/tests/lineage.rs` and a CLI test in `crates/featlas-cli/tests/cli.rs`.
 3. **Generate `fe.create_feature` code** (FE Atlas #6). `generate` writes
@@ -89,41 +97,69 @@ README, `docs/status.md`, the Databricks guide and the runbook still said featur
    live-run evidence pinned to that file still holds.
 4. **Docs** brought in line with the code (see above).
 
+## Round 2: your decisions, and what was built
+
+| # | Your answer | What was built | Tests (all failed or did not compile before) |
+| --- | --- | --- | --- |
+| 1 | FE Atlas owns the spec; generic, no dbt in the core spec | **Spec 0.3.0** in `spec/fe-atlas-0.3.0/` (a strict superset of 0.2.0). 0.2.0 documents are still read unchanged; `fe-spec upgrade` (or `spec::upgrade` / `Project.upgrade()`) rewrites them as 0.3.0. `projects/`, the quality projects, the reverse-engineering outputs and the persisted-join example are migrated. The core and its schema mention no build tool (a test checks). | `core/tests/spec_versions.rs`, CLI `upgrade` test, `python/tests/test_training_set_code.py` |
+| 2 | Generic provenance checks only, warnings | `build` provenance on sources; warnings for unknown origin sources/columns, cycles and two sources claiming one build reference (FEA-LIN-001/002, FEA-BUILD-001). The round-1 `dev.featlas:dbt` extension and its checks are gone. `build` is metadata, so it does not change identities. | `core/tests/lineage.rs` |
+| 3 | Explicit origin field | `origin: {source, column}` (text still allowed for external origins); lineage and `explain` follow it. | `core/tests/lineage.rs`, CLI `explain` test |
+| 4 | Optional, platform-neutral join SQL | `featlas_core::join`: validation (errors, FEA-JOIN-001) and the join `SELECT` in plain SQL; the Databricks adapter writes it with real table names (`databricks/persisted_joins/<source>.sql`). Semantics a `SELECT` cannot enforce come back as notes. No dbt model output. | `core/tests/persisted_join.rs`, `api/tests/databricks_codegen.rs`; Python runs the SQL in SQLite and gets the example's rows |
+| 5 | Pin by git revision; MSRV ≤ 1.87 | `docs/guides/library.md` explains pinning by full commit SHA. Libraries build and pass on Rust 1.85.1. | Rust 1.85.1 run |
+| 6 | Training sets as spec objects | `training_sets`: validation (FEA-TRAIN-001) and **leakage** (a label read by a feature directly or through column origins, FEA-TRAIN-002; a feature not read as of the row's time, FEA-TRAIN-003; a warning for a join on the current state of a versioned table). The Databricks adapter writes `databricks/training_sets/<id>.py` calling `fe.create_training_set`, or the reasons it can't. | `core/tests/training_sets.rs`, `api/tests/databricks_codegen.rs`, `python/tests/test_training_set_code.py` |
+| 7 | YAML is generated for now; open an issue | Documented in the spec README and library guide. **The GitHub issue is drafted below but not filed**: opening issues was outside what this session was first allowed to do, so I left that to you or the parent session. | — |
+| 8 | Publish a JSON Schema matching the Rust types | `spec/fe-atlas-0.3.0/schema.json` (Draft 2020-12), linked from `docs/reference/spec.md`. The Rust model types derive `schemars::JsonSchema`; a test compares every field path of the published schema with the generated one, and another proves that comparison catches drift. Every example validates against the published schema. | `core/tests/json_schema.rs` |
+
+### Draft issue (not filed)
+
+> **Preserve comments and formatting when writing YAML (hand edits)**
+>
+> `featlas_core::emit::to_yaml` (and `fe-spec upgrade`) write a document from the model, so
+> comments, key order chosen by hand and formatting are lost. For now generated YAML is treated
+> as not hand-edited (spec 0.3.0 README). Later: when a document was hand-edited, write changes
+> back while keeping comments and layout (for example by editing the parsed YAML event stream in
+> place for changed paths, or a comment-preserving YAML library), with round-trip tests on
+> commented documents. Relates to Metaforge #91.
+
 ## What remains
 
-* **#7, live acceptance on Azure Databricks**: not attempted (needs credentials). The new
-  `create_features.py` has also never run on a real workspace; the next live run should call it.
+* **#7, live acceptance on Azure Databricks**: not attempted (needs credentials). None of the
+  generated Databricks code from this branch (`create_features.py`, persisted-join SQL, training
+  sets) has run on a real workspace; the next live run should call all three.
 * **#6 acceptance as written**: "the fault-count example generates feature views". It can't: in
   that example events become visible after their event time, which feature views cannot
   represent, so the adapter correctly keeps those features on the feature table and says why. The
-  new persisted-join example is the one that maps.
-* **Training-set code** (Metaforge #85): no generated `fe.create_training_set(...)` or plain
-  point-in-time SQL for a training spine yet.
-* **Checks for Metaforge #86**: most already exist as validation rules (missing time columns,
-  duplicate ids, type mismatches, availability after the as-of time). A "label time before
-  feature time" check across a training set does not exist yet, because training sets are not a
-  spec object.
-* **Reading a workspace (#87), publishing behind approvals (#88)**: outside FE Atlas today; FE
-  Atlas never deploys. `featlas_reverse` (#89) exists in Python only, not in the Rust API.
-* **Other platforms (#90)**: the core has no Databricks code; Feast exists as a second adapter.
-* **Comments and layout** are not kept when Metaforge rewrites a hand-edited spec.
+  persisted-join example is the one that maps.
+* **Training sets beyond Feature Views**: code is generated only when every feature is a Feature
+  View and there is one label. Mixing features that stay on a feature table (`FeatureLookup`) is
+  not generated. The core does not compute training-set values itself (no local evaluator for a
+  whole training set yet); each feature is already tested by its own cases.
+* **Persisted joins**: only joins from the base table (a star), not chains. The `SELECT` doesn't
+  check "more than one match", unmatched-row errors or the joined table's availability time; those
+  come back as notes.
+* **Reading a workspace (#87), publishing behind approvals (#88)**: outside FE Atlas; it never
+  deploys. `featlas_reverse` (#89) exists in Python only and drafts 0.3.0 documents.
+* **Other platforms (#90)**: the core has no Databricks or tool code; Feast exists as a second
+  adapter.
 
-## Questions for you (the owner)
+## Round 1 questions: answered
 
-1. **Who owns the spec text?** It is stored as "vendored unchanged" Feature Engineering
-   Specification 0.2.0. If FE Atlas is now its owner, should we start an FE Atlas-versioned spec
-   (say 0.3.0) and make things like dbt provenance and persisted joins first-class fields instead
-   of an extension and a naming convention?
-2. **dbt provenance**: is `dev.featlas:dbt` (`model`, `project`, `unique_id`, `depends_on`) the
-   right shape? Should problems with it stay warnings, or become errors?
-3. **Lineage convention**: an origin `"<source id>.<column>"` naming a declared source is treated
-   as a link. Is that acceptable, or do you want an explicit field (spec change)?
-4. **Should FE Atlas build the persisted join?** Today the join table is described, not
-   generated; it is assumed to be built by dbt or similar. Alternatively the spec could describe
-   the join and FE Atlas could generate the SQL or dbt model.
-5. **Publishing the crates**: depend by git revision (as documented), or publish to crates.io
-   with a stability promise?
-6. **Training sets**: should a training set (spine + features + label) become a spec object, so
-   FE Atlas generates `fe.create_training_set` and checks label leakage, or stay in Metaforge?
-7. **Editable YAML** (Metaforge #91): if people edit generated YAML by hand, their comments are
-   lost on the next write. Is the YAML read-only, or does it need comment-preserving edits?
+All seven were answered (see the table above).
+
+## New questions for you (the owner)
+
+1. **Project digest and version.** The project-level identity digest includes `spec_version`, so
+   upgrading a document changes that one digest (feature, source, feature-set and consumer
+   identities don't change). Keep it, or leave the version out of the digest?
+2. **Severity split.** Provenance problems are warnings (as you asked). Broken persisted joins and
+   training-set problems, including leakage, are **errors**, because generated code would be
+   wrong. Is that the split you want?
+3. **Persisted joins.** Only joins from the base table are supported (no chains such as orders →
+   customers → regions). Enough for now?
+4. **Training sets on Databricks.** Code only when all features are Feature Views and there is a
+   single label. Should FE Atlas also generate the mixed form (Feature Views plus feature-table
+   lookups), once it can be checked on a live workspace?
+5. **The GitHub issue** above: shall I (or the parent session) file it?
+6. **The normative text.** 0.3.0 reuses the 0.2.0 specification text by reference and adds its own
+   rules. Do you want the 0.2.0 text copied into an FE Atlas-owned document (after checking its
+   licence), or is the reference enough?
