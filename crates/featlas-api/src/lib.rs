@@ -407,8 +407,10 @@ pub fn generate(
             // feature_api: feature_views -> per-feature exact Feature View mapping.
             let api = plan.bindings.adapters.iter().find(|a| a.id == compute.id).and_then(|a| a.configuration.get("feature_api")).and_then(Value::as_str);
             if api == Some("feature_views") {
-                let fv = databricks::feature_views(plan, &fs.id)
+                let mut fv = databricks::feature_views(plan, &fs.id)
                     .map_err(|m| ApiError::new("LOWERING_FAILED", m, Value::Null))?;
+                // Only empty-window behaviour observed live may stay on Feature Views.
+                featlas_adapters::databricks_fv_code::restrict_to_proven_empty_windows(&mut fv);
                 files.insert(format!("{dir}/feature_views.json"), serde_json::to_string_pretty(&fv).unwrap());
                 // Feature Views register next to the feature set's output table by default.
                 let ns = plan.bindings.outputs.iter().find(|t| t.feature_set == fs.id).map(|t| serde_json::to_value(&t.location).unwrap_or_default()).unwrap_or_default();

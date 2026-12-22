@@ -76,3 +76,103 @@ fn unmapped_features_are_listed_with_reasons_not_dropped() {
         "{py}"
     );
 }
+
+fn mapping_of(g: &serde_json::Value, feature: &str) -> serde_json::Value {
+    let m = &g["feature_views"]["customer_order_features"]["features"];
+    m.as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["feature"] == feature)
+        .cloned()
+        .unwrap()
+}
+
+/// Only empty-window behaviour observed live (platform run 42993010899) may map to Feature Views:
+/// Count -> 0, Sum/Max/Avg/Last -> null. Anything else stays on the feature table with a reason,
+/// and a training set over it gets no code.
+#[test]
+fn feature_views_only_for_empty_window_behaviour_proven_live() {
+    let text = std::fs::read_to_string(root().join("examples/persisted_join/customer_orders.yaml"))
+        .unwrap();
+    let gen = |t: &str| {
+        featlas_api::generate(
+            t.as_bytes(),
+            Format::Yaml,
+            "customer_orders_databricks",
+            Some("2026-01-01T00:00:00Z"),
+        )
+        .unwrap()
+    };
+    // As declared: count -> 0, sums/max/last -> null: all five map.
+    let g = gen(&text);
+    for f in [
+        "customer.order_count_7d",
+        "customer.order_amount_7d",
+        "customer.max_order_amount_7d",
+        "customer.last_order_amount_7d",
+    ] {
+        assert_eq!(mapping_of(&g, f)["api"], "feature_views", "{f}");
+    }
+    // Count with empty value -1: a Feature View returns 0, so it must not map.
+    let t = text.replacen(
+        "      action: value\n      value: 0\n",
+        "      action: value\n      value: -1\n",
+        1,
+    );
+    assert_ne!(t, text);
+    let g = gen(&t);
+    let m = mapping_of(&g, "customer.order_count_7d");
+    assert_eq!(m["api"], "uc_feature_tables", "{m}");
+    assert!(m["reasons"].to_string().contains("empty window"), "{m}");
+    let py = g["files"]["databricks/customer_order_features/create_features.py"]
+        .as_str()
+        .unwrap();
+    assert_eq!(py.matches("fe.create_feature(").count(), 4, "{py}");
+    assert!(
+        g["files"]
+            .get("databricks/training_sets/churn_training.py")
+            .is_none(),
+        "the training set is not exact any more"
+    );
+    let report = g["files"]["databricks/training_sets/churn_training.json"]
+        .as_str()
+        .unwrap();
+    assert!(
+        report.contains("customer.order_count_7d is not a Feature View"),
+        "{report}"
+    );
+    // Max -> Min with an empty null: Min over an empty window was never observed live.
+    let t = text.replacen("operation: max\n", "operation: min\n", 1);
+    assert_ne!(t, text);
+    let m = mapping_of(&gen(&t), "customer.max_order_amount_7d");
+    assert_eq!(m["api"], "uc_feature_tables", "{m}");
+    assert!(m["reasons"].to_string().contains("not observed"), "{m}");
+}
+
+#[test]
+fn empty_window_policy_table() {
+    use featlas_adapters::databricks_fv_code::empty_window_matches as ok;
+    use serde_json::json;
+    let value = |v: serde_json::Value| json!({"spec": "value", "value": v});
+    let null = json!({"spec": "null"});
+    let error = json!({"spec": "error"});
+    assert!(ok("Count", &value(json!(0))).is_ok() && ok("Count", &value(json!(0.0))).is_ok());
+    assert!(ok("Count", &null).is_err() && ok("Count", &value(json!(-1))).is_err());
+    for op in ["Sum", "Avg", "Max", "Last"] {
+        assert!(ok(op, &null).is_ok(), "{op}");
+        assert!(
+            ok(op, &value(json!(0))).is_err(),
+            "{op}: a declared 0 is not what the Feature View returns"
+        );
+        assert!(
+            ok(op, &error).is_err(),
+            "{op}: an error policy cannot be honoured"
+        );
+    }
+    for op in ["Min", "First"] {
+        assert!(
+            ok(op, &null).unwrap_err().contains("not observed live"),
+            "{op}"
+        );
+    }
+}

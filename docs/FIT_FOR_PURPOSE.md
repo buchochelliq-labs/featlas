@@ -48,7 +48,7 @@ that belong to the owner.
 | Suite | Before (main) | After round 1 | After round 2 | After round 3 |
 | --- | --- | --- | --- | --- |
 | `cargo build --workspace` | builds | builds | builds | builds |
-| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 136 passed, 0 failed |
+| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 138 passed, 0 failed |
 | Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | 112 passed, 12 skipped, 0 errors | 116 passed, 12 skipped, 0 errors |
 | Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) | all pass |
 
@@ -132,6 +132,33 @@ reference point to it.
 | 6 | Copy the 0.2.0 text if its licence allows | First stopped: the bundle stated no licence. **Then answered** (question 9): the 0.2.0 spec is the owner's, Apache-2.0 as part of FE Atlas. Recorded in `spec/feature-engineering-spec-v0.2.0.LICENSE.md` (next to the bundle, so the bundle and its MANIFEST stay unchanged) and in the README. **Copied**: `spec/fe-atlas-0.3.0/SPECIFICATION.md` is now self-contained: the 0.2.0 text (sections 1-13, links fixed) with an attribution note, plus the 0.3.0 rules (section 14) and versions (section 15). `SEMANTIC_RULES.md` is the 0.2.0 register plus the FEA-* rules; the 0.3.0 README is now a summary. | `core/tests/spec_bundle.rs`: the 0.2.0 bundle still matches its MANIFEST, the 0.3.0 text carries every 0.2.0 SEM rule and every FEA rule the code reports, and all links resolve |
 | 7 | Allow recovered features as drafts | `draft_features` (schema and model): only `id` and `missing` are required, plus an optional partial `definition` and `imported_from`. Drafts validate loosely: an info diagnostic lists what's missing, and a warning names fields that are neither recovered nor listed. Feature sets and training sets may list a draft (warning). **Planning refuses** any deployment that publishes one (`DRAFT_FEATURE_NOT_PLANNABLE`, naming the draft and what's missing), so `generate` refuses too, and Databricks training-set code lists the draft as its reason. Drafts are a separate collection rather than a status on `features`, so the complete feature contract stays strict. | `core/tests/draft_features.rs`; `api/tests/databricks_codegen.rs` (refusal and training-set reason) |
 | 8 | Drafter in Rust behind a recovered-objects format | **Format done:** `featlas.recovered/v1` (`featlas_core::recovered`), with a JSON Schema generated from the Rust types and published at `spec/fe-atlas-0.3.0/recovered-objects.schema.json`. `featlas-reverse draft --recovered` writes it (`examples/reverse/generated/recovered.json`) and the core checks it. **Drafter partly ported** (`featlas_core::drafter`): names, type mapping, the assumptions/questions report, decisions, and source drafting. `draft.py` now calls these, and regenerating the reverse example gives byte-identical output. The rest is listed below. | `core/tests/recovered.rs` (including the Rust `source()` reproducing the committed Python draft), `python/tests/test_reverse_recovered.py`, existing `test_reverse.py` |
+
+## Review fix: empty windows on Feature Views (PR #10, review comment 5021546468)
+
+**Finding (confirmed):** the Feature Views mapping ignored a feature's declared empty-window
+value. A `count` feature declaring 0 for an empty window and one declaring -1 both mapped to
+Feature Views and produced the same `fe.create_feature` code. But a Feature View returns one
+value for an empty window, so one of them would silently get a value the spec does not allow,
+and the training-set generator treated both as exact.
+
+**What a Feature View returns for an empty window.** Confirmed live in platform run
+42993010899 (Databricks Free Edition): `Count` returned 0; `Sum`, `Avg`, `Max` and `Last`
+returned null. Each matched the spec's declared value in that run (0 mismatches, with an
+empty-window entity). **Not confirmed** (no workspace here): `Min` and `First` over an empty
+window (very likely null, but never observed), and Azure Databricks (#7).
+
+**Fix:** only those observed pairs map to Feature Views: `Count` with empty value 0, and
+`Sum`/`Avg`/`Max`/`Last` with empty null. Everything else falls back to the Unity Catalog feature
+table with a reason that names the declared and the actual empty value: any other declared
+value, an `error` policy, and `Min`/`First` (not observed). Because `create_features.py` and the
+training-set code are generated from the same filtered mapping, a training set over such a
+feature gets no code and says why. The check lives in `databricks_fv_code.rs`, so the
+live-pinned `databricks.rs` is unchanged.
+
+**Tests** (the first failed before the fix): `api/tests/feature_views_code.rs`
+`feature_views_only_for_empty_window_behaviour_proven_live` (a count with empty value -1, and a
+`min`, fall back to the feature table; `create_features.py` drops to 4 calls; the training set
+gets reasons, not code) and `empty_window_policy_table` (each operator and policy).
 
 ## Reverse engineering readiness
 

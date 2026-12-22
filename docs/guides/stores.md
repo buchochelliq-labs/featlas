@@ -55,6 +55,7 @@ Mapping rules (all must hold; each failure is listed in `reasons`):
 | Lookup ordered by the event time, one key | `Last` / `First`; ties: the spec fails, Feature Views pick one row (recorded assumption) |
 | Filter lowerable to SQL on the same input | `filter_condition` |
 | Entity keys not DATE/TIMESTAMP | Feature View entity restriction |
+| Empty-window value proven live: `count` with empty value 0; `sum`, `mean`, `max` and latest-value lookup with empty null | A Feature View returns 0 (Count) or null (Sum, Avg, Max, Last) for an empty window, as observed in platform run 42993010899. Any other declared empty value, an `error` policy, or `min` / earliest lookup (never observed empty) stays on the feature table, with the reason |
 
 Recency, derived expressions and custom/learned features never map. Feature states
 (`ok`/`empty`/...), quality policies and publication evidence are not represented by Feature
