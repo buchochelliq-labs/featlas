@@ -289,6 +289,18 @@ upstream_columns:
   description: Joined from customers on customer_id.
 ```
 
+An origin object may say how the column relates to the one it names: `derivation: copy` (the
+default: the column holds that column's values) or `derivation: computed` (it is derived from it,
+for example an aggregate or a forward-looking label):
+
+```yaml
+- column: spend_next_30d
+  origin: {source: orders, column: amount, derivation: computed}
+```
+
+Lineage follows both. The label-leakage check (FEA-TRAIN-002) follows only copies, and a
+persisted join (14.3) may only copy columns.
+
 **FEA-LIN-001** (warning): an origin object names a declared source and one of its columns.
 **FEA-LIN-002** (warning): a source is not built from itself, directly or transitively (through
 origins, persisted joins or build dependencies).
@@ -370,17 +382,34 @@ available at that instant).
   is bound once, with the key's type; the timestamp column is a timestamp; labels are not keys
   or the timestamp; features are declared, at that version, for that entity, listed once.
 * **FEA-TRAIN-002** (error, leakage): a label is never a feature. Each label column is expanded
-  through its column origins (`origin: {source, column}`, transitively); no feature, or feature it
-  depends on, may read a column whose own origins meet that set. This catches a feature reading
-  the label itself, the column the label was copied from, or another copy of that column. An
-  `origin` object means "copied from"; a label that is *computed* from a column (for example
-  future spend aggregated from order amounts) gives a text origin, not an object.
+  through the origins it is a copy of (`derivation: copy`, transitively); no feature, or feature it
+  depends on, may read a column that is a copy of the same column. This catches a feature reading
+  the label itself, the column the label was copied from, or another copy of it. A label
+  *computed* from a column (`derivation: computed`, for example future spend from order amounts)
+  is not a copy, so features on that column are not flagged.
 * **FEA-TRAIN-003** (error, leakage): no feature sees data after the row's timestamp: each uses
   the `as_of` availability cutoff and source-as-known reconstruction. A warning when a feature
   reads a persisted join that joins the current rows of a versioned source without an `as_of`
   relationship (its values may come from after the row's time).
 
-### 14.5 Import provenance (`imported_from`)
+### 14.5 Lifecycle and tags (`lifecycle`, `tags`)
+
+Features, feature sets and training sets may carry `tags` (searchable labels) and a `lifecycle`:
+
+```yaml
+lifecycle:
+  status: deprecated          # active | deprecated | retired
+  replaced_by: {id: customer.order_count_30d, version: 1.0.0}
+  since: '2026-12-01T00:00:00Z'
+  note: The 7-day count is too noisy.
+```
+
+**FEA-LIFE-001**: a replacement is another declared object of the same kind and version (error).
+Using a `deprecated` object (as a feature dependency, feature-set member, training-set feature,
+consumer feature set or deployment output) is a warning that names the replacement; using a
+`retired` one is an error. Lifecycle and tags are metadata and never change identities.
+
+### 14.6 Import provenance (`imported_from`)
 
 Sources, entities, relationships, features, feature sets and training sets may say where reverse
 engineering imported them from. Tool-neutral metadata: it never changes meaning or identity.
@@ -395,7 +424,7 @@ imported_from:
   imported_at: '2026-12-01T00:00:00Z'                        # optional
 ```
 
-### 14.6 Draft features (`draft_features`)
+### 14.7 Draft features (`draft_features`)
 
 A recovered feature whose contract is not complete yet. Only `id` and `missing` (a non-empty list
 of what is still needed) are required; `version`, `name`, `description`, `entity`, a partial
@@ -434,7 +463,7 @@ list a draft (warning). Planning refuses any deployment that publishes a draft
 and moved to `features`. Drafts are kept apart from `features` so the complete feature contract
 stays strict.
 
-### 14.7 Recovered objects (`recovered-objects.schema.json`)
+### 14.8 Recovered objects (`recovered-objects.schema.json`)
 
 **FEA-REV-001**: recovered objects match `featlas.recovered/v1` and its schema; problems are
 reported with JSON-pointer paths. Not part of a spec document: the tool-neutral JSON (`featlas.recovered/v1`) that
@@ -443,7 +472,7 @@ feature views, training sets, decisions and unsupported constructs, each with op
 `imported_from`. Schema: [`recovered-objects.schema.json`](recovered-objects.schema.json),
 generated from the Rust types.
 
-### 14.8 Designed to be filled by reverse engineering
+### 14.9 Designed to be filled by reverse engineering
 
 Every 0.3.0 addition is optional, and inside them only what an importer can always recover is
 required: `build.tool`, `imported_from.kind/location/confidence`, a training set's spine source

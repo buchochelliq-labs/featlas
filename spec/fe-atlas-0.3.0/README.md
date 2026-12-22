@@ -16,14 +16,16 @@ optional, tool-neutral additions. Everything 0.2.0 says still holds.
 
 ## What 0.3.0 adds (summary; the normative text is SPECIFICATION.md sections 14-15)
 
-* Column origins `origin: {source, column}` (text still allowed): 14.1.
+* Column origins `origin: {source, column, derivation?}` (copy or computed; text still allowed): 14.1.
 * Build provenance `build: {tool, project?, reference?, depends_on?}`: 14.2.
 * Persisted joins `persisted_join: {base, relationships}`, star joins only: 14.3.
 * Training sets `training_sets`, with leakage checks: 14.4.
-* Import provenance `imported_from`: 14.5. Draft features `draft_features`, with recovered
-  example rows that become test cases when completed: 14.6.
+* Lifecycle and tags (`active`, `deprecated`, `retired`, `replaced_by`): 14.5.
+* Import provenance `imported_from`: 14.6.
+* Draft features `draft_features`, with unverified example rows that become test cases when
+  completed: 14.7.
 * Recovered objects for reverse engineering
-  ([`recovered-objects.schema.json`](recovered-objects.schema.json)): 14.7.
-* Every addition is optional and fillable by reverse engineering: 14.8.
+  ([`recovered-objects.schema.json`](recovered-objects.schema.json)): 14.8.
+* Every addition is optional and fillable by reverse engineering: 14.9.
 * Reading 0.2.0, `fe-spec upgrade`, the project digest, and generated YAML
   ([featlas#9](https://github.com/buchochelliq-labs/featlas/issues/9)): 15.
