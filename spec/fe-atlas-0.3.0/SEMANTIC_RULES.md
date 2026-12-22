@@ -164,7 +164,7 @@ The current kit's report is authoritative about its own observed execution. This
 | FEA-BUILD-001 | One build `tool`/`project`/`reference` identifies one source. | References | warning |
 | FEA-JOIN-001 | A persisted join's base and relationships are declared and start at the base (star joins only); no source is joined twice or to itself; each column has a same-typed origin in the join; left-joined columns are nullable. | References | error |
 | FEA-TRAIN-001 | A training set's entity, spine source and columns, key bindings and types, timestamp type, labels and features are consistent. | References | error |
-| FEA-TRAIN-002 | A label is never read by a feature, directly or through column origins (leakage). | References | error |
+| FEA-TRAIN-002 | A label is never read by a feature (leakage): no feature input may share a column origin with a label, so the label, the column it was copied from and other copies of it are all excluded. | References | error |
 | FEA-TRAIN-003 | Every feature is read as of the spine row's timestamp (leakage). A missing spine timestamp, or a persisted join over the current rows of a versioned source, is a warning. | References | error, warning |
 | FEA-DRAFT-001 | Draft features validate loosely and list what is missing; their recovered examples are checked loosely and never executed until the draft is completed (then they become acceptance cases); planning and generation refuse drafts. | References, Planning | info, warning, error |
 | FEA-REV-001 | Recovered objects match `featlas.recovered/v1` and its schema. | Schema | error |

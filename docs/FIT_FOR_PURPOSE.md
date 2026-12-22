@@ -48,7 +48,7 @@ that belong to the owner.
 | Suite | Before (main) | After round 1 | After round 2 | After round 3 |
 | --- | --- | --- | --- | --- |
 | `cargo build --workspace` | builds | builds | builds | builds |
-| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 138 passed, 0 failed |
+| `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 119 passed, 0 failed | 141 passed, 0 failed |
 | Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | 112 passed, 12 skipped, 0 errors | 116 passed, 12 skipped, 0 errors |
 | Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) | all pass |
 
@@ -159,6 +159,27 @@ live-pinned `databricks.rs` is unchanged.
 `feature_views_only_for_empty_window_behaviour_proven_live` (a count with empty value -1, and a
 `min`, fall back to the feature table; `create_features.py` drops to 4 calls; the training set
 gets reasons, not code) and `empty_window_policy_table` (each operator and policy).
+
+## Review fix: label leakage through column origins (PR #10, review comment 5021546445)
+
+**Finding (confirmed):** the leakage check compared feature inputs only with the spine's own
+label columns. When a label column's `origin` pointed upstream (the label is a copy of another
+column), a feature reading that upstream column, or another copy of it, passed.
+
+**Fix:** each label is expanded through its column origins, transitively, and a feature input
+leaks when its own origins meet that set. Covered: a feature reading the label directly, reading
+the column the label was copied from, or reading a sibling copy that shares the label's origin.
+Other label comparisons were checked and need no change: label versus key/timestamp compares
+columns of the spine table itself, and the Databricks generator's label check is about column
+names. The spec text now says that an `origin` object means "copied from": a label computed from
+a column (for example future spend from order amounts) should have a text origin, or the check
+will rightly flag every feature on that column.
+
+**Tests** (the first two failed before the fix): `core/tests/training_sets.rs`
+`a_feature_reading_the_column_a_label_comes_from_is_leakage`,
+`a_feature_reading_a_sibling_copy_of_a_labels_origin_is_leakage`,
+`a_label_from_an_unrelated_column_is_not_leakage`; the existing direct and through-persisted-table
+tests still pass.
 
 ## Reverse engineering readiness
 

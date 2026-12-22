@@ -369,8 +369,12 @@ available at that instant).
 * **FEA-TRAIN-001** (errors): the entity, spine source and spine columns exist; each entity key
   is bound once, with the key's type; the timestamp column is a timestamp; labels are not keys
   or the timestamp; features are declared, at that version, for that entity, listed once.
-* **FEA-TRAIN-002** (error, leakage): a label is never a feature. No feature (or feature it
-  depends on) reads a label column, directly or through column origins of persisted tables.
+* **FEA-TRAIN-002** (error, leakage): a label is never a feature. Each label column is expanded
+  through its column origins (`origin: {source, column}`, transitively); no feature, or feature it
+  depends on, may read a column whose own origins meet that set. This catches a feature reading
+  the label itself, the column the label was copied from, or another copy of that column. An
+  `origin` object means "copied from"; a label that is *computed* from a column (for example
+  future spend aggregated from order amounts) gives a text origin, not an object.
 * **FEA-TRAIN-003** (error, leakage): no feature sees data after the row's timestamp: each uses
   the `as_of` availability cutoff and source-as-known reconstruction. A warning when a feature
   reads a persisted join that joins the current rows of a versioned source without an `as_of`

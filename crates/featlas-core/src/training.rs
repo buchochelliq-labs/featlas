@@ -232,20 +232,29 @@ pub fn training_diagnostics(p: &Project) -> Vec<Diagnostic> {
             }
         }
         // Leakage.
-        let labels: BTreeSet<(String, String)> = sp
+        // Each label with every column it comes from (its column origins, transitively). A
+        // feature input whose own origins meet that set reads the label, the column the label was
+        // copied from, or another copy of it.
+        let labels: Vec<(usize, &String, BTreeSet<(String, String)>)> = sp
             .labels
             .iter()
-            .map(|l| (sp.source.clone(), l.clone()))
+            .enumerate()
+            .map(|(k, l)| (k, l, column_ancestry(p, &sp.source, l)))
             .collect();
         for fid in feature_closure(p, ts) {
             let Some(f) = p.feature(&fid) else { continue };
             for i in &f.inputs {
                 for c in &i.columns {
-                    if let Some(hit) = column_ancestry(p, &i.source, c)
-                        .intersection(&labels)
-                        .next()
-                    {
-                        out.push(d("TRAINING_LABEL_AS_FEATURE", "FEA-TRAIN-002", format!("{base}/spine/labels"), format!("Feature {fid} reads {}.{c}, which comes from label {}.{}: a label must never be a feature", i.source, hit.0, hit.1), ts));
+                    let reads = column_ancestry(p, &i.source, c);
+                    for (k, l, ancestry) in &labels {
+                        if let Some(hit) = reads.intersection(ancestry).next() {
+                            let via = if hit.0 == sp.source && &hit.1 == *l {
+                                String::new()
+                            } else {
+                                format!(" (both come from {}.{})", hit.0, hit.1)
+                            };
+                            out.push(d("TRAINING_LABEL_AS_FEATURE", "FEA-TRAIN-002", format!("{base}/spine/labels/{k}"), format!("Feature {fid} reads {}.{c}, which is label {}.{l}{via}: a label must never be a feature", i.source, sp.source), ts));
+                        }
                     }
                 }
             }

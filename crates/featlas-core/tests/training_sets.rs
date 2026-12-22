@@ -136,3 +136,69 @@ fn a_training_set_with_a_label_feature_fails_validation_of_the_document() {
         .unwrap_or_else(|| panic!("{:#?}", report.diagnostics));
     assert!(d.location.is_some());
 }
+
+/// The spine's label column comes from an upstream column (`origin: {source, column}`).
+fn label_from(source: &str, column: &str) -> Project {
+    let mut p = example();
+    let spine = p
+        .sources
+        .iter_mut()
+        .find(|s| s.id == "churn_labels")
+        .unwrap();
+    let u = spine
+        .lineage
+        .upstream_columns
+        .iter_mut()
+        .find(|u| u.column == "churned")
+        .unwrap();
+    u.origin = Origin::Column(SourceColumnRef {
+        source: source.into(),
+        column: column.into(),
+    });
+    p
+}
+
+#[test]
+fn a_feature_reading_the_column_a_label_comes_from_is_leakage() {
+    // Label churned is a copy of customer_orders.amount, which order_amount_7d reads.
+    let d = training_diagnostics(&label_from("customer_orders", "amount"));
+    let leak = d
+        .iter()
+        .find(|x| x.code == "TRAINING_LABEL_AS_FEATURE")
+        .unwrap_or_else(|| panic!("{d:#?}"));
+    assert!(
+        leak.is_error() && leak.message.contains("customer_orders.amount"),
+        "{leak:?}"
+    );
+}
+
+#[test]
+fn a_feature_reading_a_sibling_copy_of_a_labels_origin_is_leakage() {
+    // Label churned is a copy of orders.amount; customer_orders.amount is another copy of it.
+    let d = training_diagnostics(&label_from("orders", "amount"));
+    let leak = d
+        .iter()
+        .find(|x| x.code == "TRAINING_LABEL_AS_FEATURE")
+        .unwrap_or_else(|| panic!("{d:#?}"));
+    assert!(leak.message.contains("orders.amount"), "{leak:?}");
+}
+
+#[test]
+fn a_label_from_an_unrelated_column_is_not_leakage() {
+    let d = training_diagnostics(&label_from("customers", "segment"));
+    // customer_segment (a copy of customers.segment) is read only by business_amount_7d's filter.
+    let leaks: Vec<_> = d
+        .iter()
+        .filter(|x| x.code == "TRAINING_LABEL_AS_FEATURE")
+        .collect();
+    assert!(
+        leaks.iter().all(|x| x.message.contains("customer_segment")),
+        "{leaks:#?}"
+    );
+    // customers.registered_at is only the population time, which no feature input reads.
+    let d = training_diagnostics(&label_from("customers", "registered_at"));
+    assert!(
+        !d.iter().any(|x| x.code == "TRAINING_LABEL_AS_FEATURE"),
+        "{d:#?}"
+    );
+}
