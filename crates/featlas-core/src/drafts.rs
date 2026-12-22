@@ -198,6 +198,9 @@ pub fn case_capabilities(p: &Project, feature: &str) -> Vec<String> {
     let mut caps = BTreeSet::from(["core.source_as_known".to_string()]);
     for fid in dependency_order(p, &[feature.to_string()]) {
         let Some(f) = p.feature(&fid) else { continue };
+        if f.time.window.offset_seconds > 0 {
+            caps.insert("core.window_offset".into());
+        }
         match &f.transform {
             Transform::Aggregate { .. } => caps.insert("core.aggregate".into()),
             Transform::Recency { .. } => caps.insert("core.recency".into()),

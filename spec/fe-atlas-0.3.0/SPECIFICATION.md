@@ -439,7 +439,25 @@ only what differs from its profile). The JSON Schema describes the expanded docu
 editor validating a raw document with profiles against it will report the inherited fields as
 missing; validate with FE Atlas instead.
 
-### 14.7 Import provenance (`imported_from`)
+### 14.7 Offset windows (`time.window.offset_seconds`)
+
+A window may end before `as_of`, for trend features such as "orders in the week before last":
+
+```yaml
+time:
+  window: {lookback_seconds: 604800, offset_seconds: 604800, lower: inclusive, upper: exclusive}
+```
+
+The event window becomes `[as_of - offset - lookback, as_of - offset)` (with the declared
+bounds). Availability is unchanged: rows must still be available by `as_of`, so a late row that
+arrived after the shifted window but before `as_of` is counted, exactly as it would be known at
+`as_of`. `offset_seconds` defaults to 0 and is not written when 0 (identities of existing
+features are unchanged). A negative offset would read after `as_of` and is rejected
+(SEM-TIME-001); contiguous history must cover `lookback + offset` (SEM-MISS-003). Planning
+requires the capability `core.window_offset`; the local reference evaluator provides it, and an
+adapter that does not reports it as unsupported (the Databricks adapter does, for now).
+
+### 14.8 Import provenance (`imported_from`)
 
 Sources, entities, relationships, features, feature sets and training sets may say where reverse
 engineering imported them from. Tool-neutral metadata: it never changes meaning or identity.
@@ -454,7 +472,7 @@ imported_from:
   imported_at: '2026-12-01T00:00:00Z'                        # optional
 ```
 
-### 14.8 Draft features (`draft_features`)
+### 14.9 Draft features (`draft_features`)
 
 A recovered feature whose contract is not complete yet. Only `id` and `missing` (a non-empty list
 of what is still needed) are required; `version`, `name`, `description`, `entity`, a partial
@@ -493,7 +511,7 @@ list a draft (warning). Planning refuses any deployment that publishes a draft
 and moved to `features`. Drafts are kept apart from `features` so the complete feature contract
 stays strict.
 
-### 14.9 Recovered objects (`recovered-objects.schema.json`)
+### 14.10 Recovered objects (`recovered-objects.schema.json`)
 
 **FEA-REV-001**: recovered objects match `featlas.recovered/v1` and its schema; problems are
 reported with JSON-pointer paths. Not part of a spec document: the tool-neutral JSON (`featlas.recovered/v1`) that
@@ -502,7 +520,7 @@ feature views, training sets, decisions and unsupported constructs, each with op
 `imported_from`. Schema: [`recovered-objects.schema.json`](recovered-objects.schema.json),
 generated from the Rust types.
 
-### 14.10 Designed to be filled by reverse engineering
+### 14.11 Designed to be filled by reverse engineering
 
 Every 0.3.0 addition is optional, and inside them only what an importer can always recover is
 required: `build.tool`, `imported_from.kind/location/confidence`, a training set's spine source

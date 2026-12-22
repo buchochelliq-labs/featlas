@@ -22,6 +22,7 @@ pub const LOCAL_CAPABILITIES: &[&str] = &[
     "core.relationship_join",
     "core.source_as_known",
     "core.serving_replay",
+    "core.window_offset",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

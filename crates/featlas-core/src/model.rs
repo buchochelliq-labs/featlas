@@ -651,6 +651,14 @@ pub struct Window {
     pub lookback_seconds: i64,
     pub lower: Boundary,
     pub upper: Boundary,
+    /// Shifts the window back: [as_of - offset - lookback, as_of - offset) (0.3.x; default 0).
+    /// Rows must still be available by as_of.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset_seconds: i64,
+}
+
+fn is_zero(v: &i64) -> bool {
+    *v == 0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

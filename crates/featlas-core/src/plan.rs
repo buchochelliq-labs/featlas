@@ -132,6 +132,14 @@ pub struct FeaturePlan {
     pub quality: FeatureQuality,
     pub lineage: FeatureLineage,
     pub publication_delay_seconds: i64,
+    /// The event window ends this many seconds before as_of (spec 0.3.x; omitted when 0, so
+    /// plans of features without an offset are unchanged). Requires `core.window_offset`.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub window_offset_seconds: i64,
+}
+
+fn is_zero(v: &i64) -> bool {
+    *v == 0
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -329,6 +337,7 @@ fn feature_plan(p: &Project, f: &Feature, fp: &str) -> FeaturePlan {
         quality: f.quality.clone(),
         lineage: f.lineage.clone(),
         publication_delay_seconds: f.time.publication.delay_seconds,
+        window_offset_seconds: f.time.window.offset_seconds,
     }
 }
 
@@ -390,6 +399,9 @@ pub fn derive_requirements(p: &Project, d: &Deployment) -> Vec<Requirement> {
     for fid in &features {
         let Some(f) = p.feature(fid) else { continue };
         let why = |op: &str| format!("{op} required by {}@{}", f.id, f.version);
+        if f.time.window.offset_seconds > 0 {
+            add(compute, Role::Compute, "core.window_offset", why("Window shifted back from as_of (offset_seconds)"), false);
+        }
         match &f.transform {
             Transform::Aggregate { .. } => add(
                 compute,
