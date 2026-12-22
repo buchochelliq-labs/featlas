@@ -1,7 +1,10 @@
 # featlas
 
-An implementation of the **Feature Engineering Specification 0.2.0** (vendored unchanged in
-`spec/feature-engineering-spec-v0.2.0/`), with Azure Databricks as the first external target.
+FE Atlas defines and implements the **FE Atlas feature engineering specification 0.3.0**
+(`spec/fe-atlas-0.3.0/`: what it adds and its JSON Schema `schema.json`), a superset of the
+Feature Engineering Specification 0.2.0 (vendored unchanged in `spec/feature-engineering-spec-v0.2.0/`;
+0.2.0 documents are still read, and `fe-spec upgrade` rewrites them as 0.3.0). Azure Databricks is
+the first external target.
 
 * **`crates/featlas-core`** — the single authoritative semantic implementation (Rust): restricted
   YAML/JSON parser, local Draft 2020-12 schema registry, typed model, reference/type/lineage/binding

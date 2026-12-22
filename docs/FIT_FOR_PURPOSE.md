@@ -45,7 +45,7 @@ that belong to the owner.
 | --- | --- | --- | --- |
 | `cargo build --workspace` | builds | builds | builds |
 | `cargo test` (core, adapters, api, CLI) | 71 passed, 0 failed | 83 passed, 0 failed | 115 passed, 0 failed |
-| Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | PYTEST_AFTER |
+| Python `pytest tests` (after `maturin develop --release`) | 100 passed, 12 skipped, 8 errors | 109 passed, 12 skipped | 112 passed, 12 skipped, 0 errors |
 | Libraries on Rust 1.85.1 (core, adapters, api: build and test) | — | all pass | all pass (with `schemars`) |
 
 The 8 errors in the first run were all in `test_local_delta_publication.py`: Spark could not
