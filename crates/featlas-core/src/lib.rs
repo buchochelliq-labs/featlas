@@ -20,6 +20,7 @@ pub mod expr;
 pub mod fixtures;
 pub mod join;
 pub mod label;
+pub mod lifecycle;
 pub mod lineage;
 pub mod load;
 pub mod migration;

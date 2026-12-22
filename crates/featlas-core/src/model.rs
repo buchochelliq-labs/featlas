@@ -288,6 +288,40 @@ pub struct Build {
     pub depends_on: Vec<String>,
 }
 
+/// Where an object is in its life (0.3.0). Metadata: never changes meaning or identity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Lifecycle {
+    pub status: LifecycleStatus,
+    /// The object to use instead (same kind).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<VersionRef>,
+    /// When the status took effect (UTC).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LifecycleStatus {
+    /// In use.
+    Active,
+    /// Still works; users get a warning pointing at the replacement.
+    Deprecated,
+    /// Must not be used: any reference is an error.
+    Retired,
+}
+
+/// An object id and exact version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VersionRef {
+    pub id: String,
+    pub version: String,
+}
+
 /// How sure an importer is about what it recovered (0.3.0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -934,6 +968,10 @@ pub struct Feature {
     pub quality: FeatureQuality,
     pub history: History,
     pub acceptance: FeatureAcceptance,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Lifecycle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -957,6 +995,10 @@ pub struct FeatureSet {
     pub entity: String,
     pub features: Vec<NamedFeatureRef>,
     pub publication: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Lifecycle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1617,6 +1659,10 @@ pub struct TrainingSet {
     pub entity: String,
     pub spine: Spine,
     pub features: Vec<FeatureRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Lifecycle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -2761,6 +2761,18 @@
         "acceptance": {
           "$ref": "#/$defs/featureAcceptance"
         },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Searchable labels. Metadata."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
         "imported_from": {
           "$ref": "#/$defs/importedFrom"
         },
@@ -2827,6 +2839,18 @@
         "publication": {
           "const": "atomic",
           "description": "All values in one entity/as-of snapshot become visible together."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Searchable labels. Metadata."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
         },
         "imported_from": {
           "$ref": "#/$defs/importedFrom"
@@ -4827,6 +4851,18 @@
           "minItems": 1,
           "uniqueItems": true
         },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Searchable labels. Metadata."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
         "imported_from": {
           "$ref": "#/$defs/importedFrom"
         },
@@ -5030,6 +5066,53 @@
       "required": [
         "entity_keys",
         "value"
+      ],
+      "additionalProperties": false
+    },
+    "versionRef": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "An object id and exact version."
+    },
+    "lifecycle": {
+      "type": "object",
+      "description": "Where an object is in its life. Metadata: never changes meaning or identity.",
+      "properties": {
+        "status": {
+          "enum": [
+            "active",
+            "deprecated",
+            "retired"
+          ],
+          "description": "active: in use. deprecated: still works; users get a warning pointing at the replacement. retired: must not be used; any reference is an error."
+        },
+        "replaced_by": {
+          "$ref": "#/$defs/versionRef",
+          "description": "The object to use instead (same kind)."
+        },
+        "since": {
+          "$ref": "#/$defs/utcTimestamp",
+          "description": "When the status took effect."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "status"
       ],
       "additionalProperties": false
     }

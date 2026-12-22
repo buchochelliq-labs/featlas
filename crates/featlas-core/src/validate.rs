@@ -206,6 +206,7 @@ pub fn semantic_diagnostics(p: &Project) -> Vec<Diagnostic> {
     c.out.extend(crate::join::join_diagnostics(p));
     c.out.extend(crate::training::training_diagnostics(p));
     c.out.extend(crate::drafts::draft_diagnostics(p));
+    c.out.extend(crate::lifecycle::lifecycle_diagnostics(p));
     c.out
 }
 
