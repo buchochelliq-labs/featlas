@@ -211,11 +211,14 @@ pub fn explain(path: &Path, feature: &str, format: OutFormat) -> Result<ExitCode
     }
     let source_lineage = featlas_core::lineage::feature_lineage(p, &f.id);
     for n in source_lineage.iter().flat_map(|l| &l.sources) {
-        let dbt = n.dbt.as_ref().and_then(|d| d.get("model")).and_then(|m| m.as_str()).map(|m| format!(" (dbt model {m})")).unwrap_or_default();
+        let dbt = n.build.as_ref().map(|b| format!(" (built by {} {})", b.tool, b.reference)).unwrap_or_default();
         let up = if n.upstream_sources.is_empty() { "original source".to_string() } else { format!("built from {}", n.upstream_sources.join(", ")) };
         lines.push(format!("  source {}@{}{dbt}: {up}", n.source, n.version));
         for c in n.columns.iter().filter(|c| c.source.is_some()) {
             lines.push(format!("    {}.{} <- {}.{}", n.source, c.column, c.source.as_deref().unwrap_or_default(), c.source_column.as_deref().unwrap_or_default()));
+        }
+        if let Some(j) = &n.persisted_join {
+            lines.push(format!("    persisted join: base {} via {}", j.base, j.relationships.join(", ")));
         }
     }
     if format == OutFormat::Json {

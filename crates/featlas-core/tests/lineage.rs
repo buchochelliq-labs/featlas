@@ -1,24 +1,27 @@
-//! Lineage through a persisted join (FE Atlas issue #8): a feature reads a feature table
-//! (`customer_orders`) whose columns come from two declared sources (`orders`, built by dbt,
-//! and `customers`, a plain table). Lineage must reach both original sources, column by column,
-//! and carry the dbt model metadata.
+//! Lineage through a persisted join (FE Atlas spec 0.3.0): explicit column origins
+//! (`origin: {source, column}`), tool-neutral `build` provenance and `persisted_join`.
 
 use featlas_core::lineage::{feature_lineage, lineage_diagnostics};
-use featlas_core::load::{load_path, load_project};
-use featlas_core::parse::Format;
+use featlas_core::load::load_path;
+use featlas_core::model::{Origin, Project, SourceColumnRef};
 use std::path::PathBuf;
 
-fn example() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/persisted_join/customer_orders.yaml")
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn example() -> Project {
+    let (loaded, report) =
+        load_path(&root().join("examples/persisted_join/customer_orders.yaml")).unwrap();
+    assert!(report.passed(), "{:#?}", report.diagnostics);
+    loaded.unwrap().project
 }
 
 #[test]
 fn persisted_join_example_validates_and_passes_its_fixtures() {
     use featlas_core::fixtures::{run_suites, CaseStatus};
-    let (loaded, report) = load_path(&example()).unwrap();
-    assert!(report.passed(), "{:#?}", report.diagnostics);
-    let s = run_suites(&loaded.unwrap().project, None, &Default::default(), false);
+    let p = example();
+    let s = run_suites(&p, None, &Default::default(), false);
     assert!(s.cases.len() >= 10);
     assert!(
         s.cases.iter().all(|c| c.status == CaseStatus::Passed),
@@ -29,8 +32,7 @@ fn persisted_join_example_validates_and_passes_its_fixtures() {
 
 #[test]
 fn feature_lineage_reaches_the_original_sources_through_the_feature_table() {
-    let (loaded, _) = load_path(&example()).unwrap();
-    let p = loaded.unwrap().project;
+    let p = example();
     let l = feature_lineage(&p, "customer.business_amount_7d").unwrap();
     let ids: Vec<&str> = l.sources.iter().map(|s| s.source.as_str()).collect();
     assert!(
@@ -50,73 +52,141 @@ fn feature_lineage_reaches_the_original_sources_through_the_feature_table() {
         co.upstream_sources,
         vec!["customers".to_string(), "orders".to_string()]
     );
+    assert_eq!(co.persisted_join.as_ref().unwrap().base, "orders");
     let seg = co
         .columns
         .iter()
         .find(|c| c.column == "customer_segment")
         .unwrap();
-    assert_eq!(seg.source.as_deref(), Some("customers"));
-    assert_eq!(seg.source_column.as_deref(), Some("segment"));
-    assert_eq!(co.dbt.as_ref().unwrap()["model"], "customer_orders");
+    assert_eq!(
+        (seg.source.as_deref(), seg.source_column.as_deref()),
+        (Some("customers"), Some("segment"))
+    );
+    let b = co.build.as_ref().unwrap();
+    assert_eq!(
+        (b.tool.as_str(), b.reference.as_str()),
+        ("dbt", "model.shop.customer_orders")
+    );
     let orders = l.sources.iter().find(|s| s.source == "orders").unwrap();
     assert_eq!(
-        orders.dbt.as_ref().unwrap()["unique_id"],
-        "model.shop.stg_orders"
+        orders.build.as_ref().unwrap().depends_on,
+        vec!["source.shop.raw.orders".to_string()]
     );
-    let customers = l.sources.iter().find(|s| s.source == "customers").unwrap();
     assert!(
-        customers.dbt.is_none(),
-        "customers is a plain table that no dbt project builds"
+        l.sources
+            .iter()
+            .find(|s| s.source == "customers")
+            .unwrap()
+            .build
+            .is_none(),
+        "a plain table has no build"
     );
-    // External origins (not a declared source) stay as text.
     let raw = orders
         .columns
         .iter()
         .find(|c| c.column == "amount")
         .unwrap();
-    assert_eq!(raw.origin, "shop_raw.orders.amount");
-    assert!(raw.source.is_none());
+    assert_eq!(raw.origin, Origin::Text("shop_raw.orders.amount".into()));
+    assert!(
+        raw.source.is_none(),
+        "text origins are external and not followed"
+    );
 }
 
 #[test]
-fn bad_lineage_references_and_dbt_metadata_are_reported_with_paths() {
-    let text = std::fs::read_to_string(example()).unwrap();
-    let broken = text
-        .replace("origin: customers.segment", "origin: customers.segmnt")
-        .replacen("model: stg_orders", "model: ''", 1);
-    let (_, report) = load_project(broken.as_bytes(), Format::Yaml);
-    let codes: Vec<(&str, &str)> = report
-        .diagnostics
-        .iter()
-        .map(|d| (d.code.as_str(), d.path.as_str()))
-        .collect();
-    assert!(
-        codes
-            .iter()
-            .any(|(c, p)| *c == "LINEAGE_UNKNOWN_UPSTREAM_COLUMN"
-                && p.contains("/lineage/upstream_columns/")),
-        "{codes:?}"
-    );
-    assert!(
-        codes
-            .iter()
-            .any(|(c, p)| *c == "DBT_EXTENSION_INVALID"
-                && p.ends_with("/extensions/dev.featlas:dbt")),
-        "{codes:?}"
-    );
-    assert!(report
-        .diagnostics
-        .iter()
-        .filter(|d| d.code.starts_with("LINEAGE_") || d.code.starts_with("DBT_"))
-        .all(|d| d.location.is_some()));
-}
-
-#[test]
-fn a_source_derived_from_itself_is_a_cycle() {
-    let (loaded, _) = load_path(&example()).unwrap();
-    let mut p = loaded.unwrap().project;
-    let orders = p.sources.iter_mut().find(|s| s.id == "orders").unwrap();
-    orders.lineage.upstream_columns[0].origin = "customer_orders.order_id".into();
+fn origins_naming_undeclared_sources_or_columns_are_warnings_with_paths() {
+    let mut p = example();
+    let co = p
+        .sources
+        .iter_mut()
+        .find(|s| s.id == "customer_orders")
+        .unwrap();
+    co.lineage.upstream_columns[3].origin = Origin::Column(SourceColumnRef {
+        source: "nowhere".into(),
+        column: "amount".into(),
+    });
+    co.lineage.upstream_columns[4].origin = Origin::Column(SourceColumnRef {
+        source: "customers".into(),
+        column: "segmnt".into(),
+    });
     let d = lineage_diagnostics(&p);
-    assert!(d.iter().any(|d| d.code == "LINEAGE_CYCLE"), "{d:#?}");
+    let find = |code: &str| {
+        d.iter()
+            .find(|x| x.code == code)
+            .unwrap_or_else(|| panic!("{code}: {d:#?}"))
+    };
+    assert!(find("LINEAGE_UNKNOWN_SOURCE")
+        .path
+        .ends_with("/lineage/upstream_columns/3/origin/source"));
+    assert!(find("LINEAGE_UNKNOWN_UPSTREAM_COLUMN")
+        .path
+        .ends_with("/lineage/upstream_columns/4/origin/column"));
+    assert!(
+        d.iter().all(|x| !x.is_error()),
+        "provenance checks are warnings for now"
+    );
+}
+
+#[test]
+fn build_dependencies_link_sources_and_cycles_are_reported() {
+    let mut p = example();
+    // orders now claims to be built from customer_orders, which is built from orders.
+    let orders = p.sources.iter_mut().find(|s| s.id == "orders").unwrap();
+    orders
+        .build
+        .as_mut()
+        .unwrap()
+        .depends_on
+        .push("model.shop.customer_orders".into());
+    let d = lineage_diagnostics(&p);
+    assert!(
+        d.iter().any(|x| x.code == "LINEAGE_CYCLE" && !x.is_error()),
+        "{d:#?}"
+    );
+}
+
+#[test]
+fn two_sources_claiming_one_build_reference_is_a_warning() {
+    let mut p = example();
+    let r = p
+        .sources
+        .iter()
+        .find(|s| s.id == "orders")
+        .unwrap()
+        .build
+        .clone();
+    p.sources
+        .iter_mut()
+        .find(|s| s.id == "customers")
+        .unwrap()
+        .build = r;
+    let d = lineage_diagnostics(&p);
+    assert!(
+        d.iter()
+            .any(|x| x.code == "BUILD_DUPLICATE_REFERENCE" && !x.is_error()),
+        "{d:#?}"
+    );
+}
+
+#[test]
+fn the_core_and_its_schema_do_not_mention_any_build_tool() {
+    let mut hits = Vec::new();
+    for e in std::fs::read_dir(root().join("crates/featlas-core/src")).unwrap() {
+        let p = e.unwrap().path();
+        if std::fs::read_to_string(&p)
+            .unwrap()
+            .to_lowercase()
+            .contains("dbt")
+        {
+            hits.push(p.display().to_string());
+        }
+    }
+    if std::fs::read_to_string(root().join("spec/fe-atlas-0.3.0/schema.json"))
+        .unwrap()
+        .to_lowercase()
+        .contains("dbt")
+    {
+        hits.push("spec/fe-atlas-0.3.0/schema.json".into());
+    }
+    assert!(hits.is_empty(), "{hits:?}");
 }

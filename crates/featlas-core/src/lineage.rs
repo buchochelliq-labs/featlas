@@ -1,34 +1,30 @@
-//! Source-to-source lineage and dbt provenance.
+//! Source-to-source lineage and build provenance (FE Atlas specification 0.3.0).
 //!
-//! A source can be a table that another process builds from other declared sources, for example
-//! a feature table that persists a join (feature views cannot join tables). Its column lineage
-//! then names those sources: an `origin` of the form `<source id>.<column>` where both are
-//! declared in the project is read as a lineage edge; any other origin stays human-readable
-//! text (an external table, a raw system, a synthetic statement), exactly as before.
+//! A source can be a table built from other declared sources, for example a feature table that
+//! persists a join (feature views cannot join tables). Three tool-neutral fields describe it:
 //!
-//! dbt provenance is metadata in the `dev.featlas:dbt` extension of a source:
-//! `{model: <name>, project?: <name>, unique_id?: <dbt unique id>, depends_on?: [<unique id>]}`.
-//! Like every extension it never changes execution (SEM-CONF-002); it is only reported.
+//! * a column's `origin: {source, column}` names the declared column it comes from (text origins
+//!   are external and are not followed);
+//! * `persisted_join: {base, relationships}` says which declared sources are joined;
+//! * `build: {tool, project?, reference, depends_on}` says how the table is built. A
+//!   `depends_on` entry equal to another source's `build.reference` (same tool) links the two;
+//!   other entries are external references, kept as text.
 //!
-//! Problems are warnings: the spec defines `origin` as human-readable text, so an origin that
-//! names a declared source but an unknown column, a lineage cycle, or malformed dbt metadata is
-//! flagged for review rather than rejected.
+//! Nothing here is specific to a tool: tool-specific checks belong in adapters or extensions.
+//! Problems are warnings for now (FEA-LIN-001/002, FEA-BUILD-001): an origin naming an
+//! undeclared source or column, a lineage cycle, two sources claiming one build reference.
 
 use crate::diag::{Diagnostic, Stage};
-use crate::model::{Project, Source};
+use crate::model::{Build, Origin, PersistedJoin, Project, Source};
 use crate::validate::feature_sources;
 use serde::Serialize;
-use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
-
-pub const DBT_EXTENSION: &str = "dev.featlas:dbt";
-const RULE: &str = "SEM-SRC-004";
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ColumnLineage {
     pub column: String,
-    pub origin: String,
-    /// The declared source the origin names, when it names one.
+    pub origin: Origin,
+    /// The declared source and column the origin names, when it names one that exists.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -39,69 +35,89 @@ pub struct ColumnLineage {
 pub struct SourceLineageNode {
     pub source: String,
     pub version: String,
-    /// The `dev.featlas:dbt` extension, when the source is built by dbt.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dbt: Option<Value>,
-    /// Declared sources this source's columns come from (sorted).
+    pub build: Option<Build>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub persisted_join: Option<PersistedJoin>,
+    /// Declared sources this source is built from (sorted): column origins, the persisted join's
+    /// sources and build dependencies that resolve to another source.
     pub upstream_sources: Vec<String>,
     pub columns: Vec<ColumnLineage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Lineage {
-    /// Every source reached, the ones features read first, then their upstream sources.
+    /// Every source reached: the ones features read first, then their upstream sources.
     pub sources: Vec<SourceLineageNode>,
     /// Reached sources with no declared upstream source (sorted).
     pub original_sources: Vec<String>,
 }
 
-/// The declared source and column an origin names, if any (`<source id>.<column>`).
-pub fn resolve_origin<'a>(p: &'a Project, origin: &str) -> Option<(&'a Source, Option<&'a str>)> {
-    p.sources
-        .iter()
-        .filter_map(|s| {
-            origin
-                .strip_prefix(&format!("{}.", s.id))
-                .map(|rest| (s, rest))
-        })
-        .max_by_key(|(s, _)| s.id.len())
-        .map(|(s, rest)| (s, s.column(rest).map(|c| c.name.as_str())))
-}
-
-pub fn dbt(source: &Source) -> Option<&Value> {
-    source
-        .extensions
-        .as_ref()
-        .and_then(|e| e.get(DBT_EXTENSION))
+/// Declared sources a source is built from, with the reason for each edge.
+pub fn upstream_edges(p: &Project, s: &Source) -> BTreeSet<String> {
+    let mut up = BTreeSet::new();
+    for u in &s.lineage.upstream_columns {
+        if let Some(r) = u.origin.column_ref() {
+            if p.source(&r.source).is_some() {
+                up.insert(r.source.clone());
+            }
+        }
+    }
+    if let Some(j) = &s.persisted_join {
+        if p.source(&j.base).is_some() {
+            up.insert(j.base.clone());
+        }
+        for rid in &j.relationships {
+            if let Some(r) = p.relationship(rid) {
+                for e in [&r.from.source, &r.to.source] {
+                    if p.source(e).is_some() {
+                        up.insert(e.clone());
+                    }
+                }
+            }
+        }
+    }
+    if let Some(b) = &s.build {
+        for d in &b.depends_on {
+            for other in &p.sources {
+                if other
+                    .build
+                    .as_ref()
+                    .is_some_and(|ob| ob.tool == b.tool && &ob.reference == d)
+                {
+                    up.insert(other.id.clone());
+                }
+            }
+        }
+    }
+    up.remove(&s.id);
+    up
 }
 
 fn node(p: &Project, s: &Source) -> SourceLineageNode {
-    let mut upstream = BTreeSet::new();
     let columns = s
         .lineage
         .upstream_columns
         .iter()
         .map(|u| {
-            let (source, source_column) = match resolve_origin(p, &u.origin) {
-                Some((src, Some(col))) => {
-                    upstream.insert(src.id.clone());
-                    (Some(src.id.clone()), Some(col.to_string()))
-                }
-                _ => (None, None),
-            };
+            let resolved = u.origin.column_ref().filter(|r| {
+                p.source(&r.source)
+                    .is_some_and(|src| src.column(&r.column).is_some())
+            });
             ColumnLineage {
                 column: u.column.clone(),
                 origin: u.origin.clone(),
-                source,
-                source_column,
+                source: resolved.map(|r| r.source.clone()),
+                source_column: resolved.map(|r| r.column.clone()),
             }
         })
         .collect();
     SourceLineageNode {
         source: s.id.clone(),
         version: s.version.clone(),
-        dbt: dbt(s).cloned(),
-        upstream_sources: upstream.into_iter().collect(),
+        build: s.build.clone(),
+        persisted_join: s.persisted_join.clone(),
+        upstream_sources: upstream_edges(p, s).into_iter().collect(),
         columns,
     }
 }
@@ -144,47 +160,117 @@ pub fn feature_lineage(p: &Project, feature_id: &str) -> Option<Lineage> {
     Some(source_lineage(p, roots.iter().map(String::as_str)))
 }
 
-/// Review warnings for source lineage and dbt metadata (part of semantic validation).
-pub fn lineage_diagnostics(p: &Project) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
-    let mut edges: HashMap<&str, BTreeSet<String>> = HashMap::new();
-    for (si, s) in p.sources.iter().enumerate() {
-        for (k, u) in s.lineage.upstream_columns.iter().enumerate() {
-            match resolve_origin(p, &u.origin) {
-                Some((src, None)) => out.push(
-                    Diagnostic::new(
-                        "LINEAGE_UNKNOWN_UPSTREAM_COLUMN",
-                        Stage::References,
-                        RULE,
-                        format!("/sources/{si}/lineage/upstream_columns/{k}/origin"),
-                        format!("Origin {:?} names declared source {} but no column of it; use <source id>.<column> of a declared column, or describe an external origin", u.origin, src.id),
-                    )
-                    .warning()
-                    .related([s.id.clone(), src.id.clone()]),
-                ),
-                Some((src, Some(_))) => {
-                    edges.entry(s.id.as_str()).or_default().insert(src.id.clone());
-                }
-                None => {}
-            }
+/// The declared columns a source column comes from, transitively (including itself).
+pub fn column_ancestry(p: &Project, source: &str, column: &str) -> BTreeSet<(String, String)> {
+    let mut out = BTreeSet::new();
+    let mut stack = vec![(source.to_string(), column.to_string())];
+    while let Some((s, c)) = stack.pop() {
+        if !out.insert((s.clone(), c.clone())) {
+            continue;
         }
-        if let Some(v) = dbt(s) {
-            if let Some(problem) = dbt_problem(v) {
-                out.push(
-                    Diagnostic::new(
-                        "DBT_EXTENSION_INVALID",
-                        Stage::References,
-                        RULE,
-                        format!("/sources/{si}/extensions/{DBT_EXTENSION}"),
-                        format!("{DBT_EXTENSION} on source {}: {problem}. Expected {{model, project?, unique_id?, depends_on?}}", s.id),
-                    )
-                    .warning()
-                    .related([s.id.clone()]),
-                );
+        if let Some(src) = p.source(&s) {
+            for u in src
+                .lineage
+                .upstream_columns
+                .iter()
+                .filter(|u| u.column == c)
+            {
+                if let Some(r) = u.origin.column_ref() {
+                    stack.push((r.source.clone(), r.column.clone()));
+                }
             }
         }
     }
-    // Cycles: a source that is (transitively) its own upstream.
+    out
+}
+
+fn warn(code: &str, rule: &str, path: String, message: String, related: Vec<String>) -> Diagnostic {
+    Diagnostic::new(code, Stage::References, rule, path, message)
+        .warning()
+        .related(related)
+}
+
+/// Review warnings for column origins and build provenance (part of semantic validation).
+pub fn lineage_diagnostics(p: &Project) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for (si, s) in p.sources.iter().enumerate() {
+        for (k, u) in s.lineage.upstream_columns.iter().enumerate() {
+            let Some(r) = u.origin.column_ref() else {
+                continue;
+            };
+            let path = format!("/sources/{si}/lineage/upstream_columns/{k}/origin");
+            match p.source(&r.source) {
+                None => out.push(warn(
+                    "LINEAGE_UNKNOWN_SOURCE",
+                    "FEA-LIN-001",
+                    format!("{path}/source"),
+                    format!(
+                        "Column {} of source {} comes from undeclared source {}",
+                        u.column, s.id, r.source
+                    ),
+                    vec![s.id.clone(), r.source.clone()],
+                )),
+                Some(src) if src.column(&r.column).is_none() => out.push(warn(
+                    "LINEAGE_UNKNOWN_UPSTREAM_COLUMN",
+                    "FEA-LIN-001",
+                    format!("{path}/column"),
+                    format!(
+                        "Column {} of source {} comes from {}.{}, which is not a declared column",
+                        u.column, s.id, r.source, r.column
+                    ),
+                    vec![s.id.clone(), r.source.clone()],
+                )),
+                Some(_) => {}
+            }
+        }
+    }
+    // One build reference per tool (and project) identifies one table.
+    let mut refs: BTreeMap<(String, Option<String>, String), Vec<usize>> = BTreeMap::new();
+    for (si, s) in p.sources.iter().enumerate() {
+        if let Some(b) = &s.build {
+            refs.entry((b.tool.clone(), b.project.clone(), b.reference.clone()))
+                .or_default()
+                .push(si);
+        }
+    }
+    for ((tool, _, reference), idx) in refs.into_iter().filter(|(_, v)| v.len() > 1) {
+        for si in &idx[1..] {
+            out.push(warn(
+                "BUILD_DUPLICATE_REFERENCE",
+                "FEA-BUILD-001",
+                format!("/sources/{si}/build/reference"),
+                format!(
+                    "Sources {} all claim {tool} reference {reference}",
+                    idx.iter()
+                        .map(|i| p.sources[*i].id.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                idx.iter().map(|i| p.sources[*i].id.clone()).collect(),
+            ));
+        }
+    }
+    // Cycles: a source that is (transitively) its own upstream. Self-edges count.
+    let edges: BTreeMap<&str, BTreeSet<String>> = p
+        .sources
+        .iter()
+        .map(|s| {
+            let mut e = upstream_edges(p, s);
+            let self_ref = s
+                .lineage
+                .upstream_columns
+                .iter()
+                .any(|u| u.origin.column_ref().is_some_and(|r| r.source == s.id))
+                || s.persisted_join.as_ref().is_some_and(|j| j.base == s.id)
+                || s.build
+                    .as_ref()
+                    .is_some_and(|b| b.depends_on.contains(&b.reference));
+            if self_ref {
+                e.insert(s.id.clone());
+            }
+            (s.id.as_str(), e)
+        })
+        .collect();
     for (si, s) in p.sources.iter().enumerate() {
         let mut stack: Vec<String> = edges
             .get(s.id.as_str())
@@ -193,20 +279,13 @@ pub fn lineage_diagnostics(p: &Project) -> Vec<Diagnostic> {
         let mut seen = BTreeSet::new();
         while let Some(x) = stack.pop() {
             if x == s.id {
-                out.push(
-                    Diagnostic::new(
-                        "LINEAGE_CYCLE",
-                        Stage::References,
-                        RULE,
-                        format!("/sources/{si}/lineage/upstream_columns"),
-                        format!(
-                            "Source {} is derived from itself through its declared column lineage",
-                            s.id
-                        ),
-                    )
-                    .warning()
-                    .related([s.id.clone()]),
-                );
+                out.push(warn(
+                    "LINEAGE_CYCLE",
+                    "FEA-LIN-002",
+                    format!("/sources/{si}"),
+                    format!("Source {} is built from itself through its declared origins, persisted join or build dependencies", s.id),
+                    vec![s.id.clone()],
+                ));
                 break;
             }
             if seen.insert(x.clone()) {
@@ -215,38 +294,4 @@ pub fn lineage_diagnostics(p: &Project) -> Vec<Diagnostic> {
         }
     }
     out
-}
-
-fn dbt_problem(v: &Value) -> Option<String> {
-    let Some(m) = v.as_object() else {
-        return Some("must be an object".into());
-    };
-    let nonempty = |k: &str| {
-        m.get(k)
-            .and_then(Value::as_str)
-            .is_some_and(|s| !s.is_empty())
-    };
-    if !nonempty("model") {
-        return Some("model must be a non-empty string".into());
-    }
-    for k in ["project", "unique_id"] {
-        if m.contains_key(k) && !nonempty(k) {
-            return Some(format!("{k} must be a non-empty string"));
-        }
-    }
-    if let Some(d) = m.get("depends_on") {
-        if !d
-            .as_array()
-            .is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty())))
-        {
-            return Some("depends_on must be a list of non-empty strings".into());
-        }
-    }
-    if let Some(k) = m
-        .keys()
-        .find(|k| !["model", "project", "unique_id", "depends_on"].contains(&k.as_str()))
-    {
-        return Some(format!("unknown key {k}"));
-    }
-    None
 }

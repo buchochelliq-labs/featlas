@@ -364,5 +364,6 @@ fn explain_shows_lineage_through_a_persisted_join_back_to_the_original_sources()
     assert_eq!(v["source_lineage"]["original_sources"], json!(["customers", "orders"]));
     let text = v["explanation"].as_array().unwrap().iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n");
     assert!(text.contains("customer_orders.customer_segment <- customers.segment"), "{text}");
-    assert!(text.contains("dbt model customer_orders"), "{text}");
+    assert!(text.contains("built by dbt model.shop.customer_orders"), "{text}");
+    assert!(text.contains("persisted join: base orders via order_customer"), "{text}");
 }

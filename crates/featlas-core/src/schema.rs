@@ -12,6 +12,15 @@ use std::sync::OnceLock;
 
 pub const SCHEMA_BASE: &str = "https://example.org/feature-engineering-spec/0.2.0/";
 
+/// The FE Atlas 0.3.0 schema, published at `spec/fe-atlas-0.3.0/schema.json`.
+pub const SCHEMA_0_3_0: &str = include_str!("../../../spec/fe-atlas-0.3.0/schema.json");
+pub const SCHEMA_0_3_0_ID: &str = "https://github.com/buchochelliq-labs/featlas/spec/fe-atlas-0.3.0/schema.json";
+
+fn schema_0_3_0() -> &'static Value {
+    static CELL: OnceLock<Value> = OnceLock::new();
+    CELL.get_or_init(|| serde_json::from_str(SCHEMA_0_3_0).expect("embedded 0.3.0 schema is JSON"))
+}
+
 macro_rules! schema_file {
     ($name:literal) => {
         (
@@ -146,8 +155,50 @@ pub fn validate_against(
     out
 }
 
+/// Validate a project document against the schema of the spec version it declares
+/// (`spec_version`): 0.2.0 documents against the vendored 0.2.0 schema, 0.3.0 documents against
+/// the FE Atlas 0.3.0 schema. Any other version is rejected.
 pub fn validate_project(doc: &ParsedDocument) -> Vec<Diagnostic> {
-    validate_against("project.schema.json", &doc.value, Some(doc))
+    match doc.value.get("spec_version").and_then(Value::as_str) {
+        Some(crate::spec::SPEC_0_2_0) => validate_against("project.schema.json", &doc.value, Some(doc)),
+        Some(crate::spec::SPEC_0_3_0) => validate_0_3_0(&doc.value, Some(doc)),
+        other => vec![Diagnostic::new(
+            "SPEC_VERSION_UNSUPPORTED",
+            Stage::Schema,
+            "FEA-VER-001",
+            "/spec_version",
+            format!(
+                "spec_version {} is not supported; this build reads {}",
+                other.map(|v| format!("{v:?}")).unwrap_or_else(|| "(missing)".into()),
+                crate::spec::SUPPORTED.join(" and ")
+            ),
+        )
+        .at(doc.locate("/spec_version"))],
+    }
+}
+
+/// Validate an instance against the FE Atlas 0.3.0 schema (self-contained, no references out).
+pub fn validate_0_3_0(instance: &Value, doc: Option<&ParsedDocument>) -> Vec<Diagnostic> {
+    let validator = match jsonschema::options()
+        .with_draft(Draft::Draft202012)
+        .with_retriever(RefuseAll)
+        .should_validate_formats(false)
+        .build(schema_0_3_0())
+    {
+        Ok(v) => v,
+        Err(e) => return vec![internal(format!("schema build: {e}"))],
+    };
+    let mut out: Vec<Diagnostic> = validator
+        .iter_errors(instance)
+        .map(|e| {
+            let path = e.instance_path().to_string();
+            let location = doc.and_then(|d| d.locate(&path));
+            Diagnostic::new("SCHEMA_INVALID", Stage::Schema, "SEM-CONF-001", path, format!("{e} (schema {})", e.schema_path())).at(location)
+        })
+        .collect();
+    out.sort_by(|a, b| (a.path.clone(), a.message.clone()).cmp(&(b.path.clone(), b.message.clone())));
+    out.dedup_by(|a, b| a.path == b.path && a.message == b.message);
+    out
 }
 
 fn internal(message: String) -> Diagnostic {
@@ -167,5 +218,12 @@ mod tests {
     #[test]
     fn embedded_schemas_are_valid_and_local() {
         assert_eq!(check_schemas().unwrap(), 12);
+    }
+
+    #[test]
+    fn fe_atlas_0_3_0_schema_is_valid_and_self_contained() {
+        jsonschema::meta::validate(schema_0_3_0()).unwrap();
+        assert_eq!(schema_0_3_0()["$id"], SCHEMA_0_3_0_ID);
+        assert!(!SCHEMA_0_3_0.contains("\"$ref\": \"project.schema.json"), "0.3.0 refers only to its own $defs");
     }
 }

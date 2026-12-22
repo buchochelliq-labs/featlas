@@ -2,7 +2,8 @@
 
 The production shape this example shows (FE Atlas issue #8):
 
-1. Sources: ``orders`` is built by a dbt model (``stg_orders``); ``customers`` is a plain
+1. Sources: ``orders`` is built by a dbt model (``stg_orders``, recorded as tool-neutral
+   ``build`` provenance); ``customers`` is a plain
    existing table that no dbt project builds.
 2. Feature table: feature views cannot join tables, so the join of orders with customers is
    persisted into ``customer_orders`` (built by the dbt model ``customer_orders``). In the spec
@@ -57,18 +58,41 @@ CUSTOMER_ORDERS = {"table": "main.features.customer_orders", "primary_key": ["or
     {"name": "ordered_at", "type": "timestamp", "nullable": False}, {"name": "amount", "type": "double"},
     {"name": "customer_segment", "type": "string"}]}
 
-# Column lineage of the persisted join: <source id>.<column> of a declared source.
+# Column lineage of the persisted join (0.3.0 explicit origins: {source, column}).
 JOIN_LINEAGE = {
-    "order_id": ("orders.order_id", "Copied from the order."),
-    "customer_id": ("orders.customer_id", "Copied from the order (join key to customers)."),
-    "ordered_at": ("orders.ordered_at", "Copied from the order; the join keeps each order's time."),
-    "amount": ("orders.amount", "Copied from the order."),
-    "customer_segment": ("customers.segment", "Joined from customers on customer_id."),
+    "order_id": ("orders", "order_id", "Copied from the order."),
+    "customer_id": ("orders", "customer_id", "Copied from the order (join key to customers)."),
+    "ordered_at": ("orders", "ordered_at", "Copied from the order; the join keeps each order's time."),
+    "amount": ("orders", "amount", "Copied from the order."),
+    "customer_segment": ("customers", "segment", "Joined from customers on customer_id."),
 }
-DBT = {
-    "orders": {"project": "shop", "model": "stg_orders", "unique_id": "model.shop.stg_orders"},
-    "customer_orders": {"project": "shop", "model": "customer_orders", "unique_id": "model.shop.customer_orders",
-                        "depends_on": ["model.shop.stg_orders", "source.shop.crm.customers"]},
+# Tool-neutral build provenance (0.3.0). The tool happens to be dbt; the spec does not care.
+BUILD = {
+    "orders": {"tool": "dbt", "project": "shop", "reference": "model.shop.stg_orders", "depends_on": ["source.shop.raw.orders"]},
+    "customer_orders": {"tool": "dbt", "project": "shop", "reference": "model.shop.customer_orders", "depends_on": ["model.shop.stg_orders"]},
+}
+RELATIONSHIP = {
+    "id": "order_customer", "version": "1.0.0", "name": "Order to customer",
+    "description": "Each order belongs to one customer; used by the persisted join only.", "owner": "example.data-platform",
+    "from": {"source": "orders", "columns": ["customer_id"]}, "to": {"source": "customers", "columns": ["customer_id"]},
+    "cardinality": "many_to_one", "join_type": "left", "null_keys": "unmatched", "unmatched": "preserve_null",
+    "multiple_matches": "error", "temporal": {"mode": "none"},
+}
+# Training spine: one row per customer and prediction time, with the label observed later.
+SPINE_COLUMNS = [
+    ("customer_id", "string", False, "Customer the prediction is for."),
+    ("prediction_at", "timestamp", False, "Prediction time; features are evaluated as of it."),
+    ("label_known_at", "timestamp", False, "When the label became known (after the prediction)."),
+    ("churned", "boolean", True, "Label: the customer churned within 30 days of prediction_at."),
+]
+TRAINING_SET = {
+    "id": "churn_training", "version": "1.0.0", "name": "Churn training set",
+    "description": "Customer churn labels with the order features as of each prediction time.", "owner": "example.ml",
+    "entity": "customer",
+    "spine": {"source": "churn_labels", "entity_keys": [{"entity_key": "customer_id", "column": "customer_id"}],
+              "timestamp_column": "prediction_at", "labels": ["churned"]},
+    "features": [{"feature": f"customer.{f}", "version": "1.0.0"} for f in
+                 ("order_count_7d", "order_amount_7d", "business_amount_7d", "max_order_amount_7d", "last_order_amount_7d")],
 }
 
 # Sample: two customers, as of 2026-06-08T00:00Z (window [06-01T00:00, 06-08T00:00)).
@@ -125,29 +149,42 @@ def build() -> tuple[dict, dict]:
 def finish(p: dict) -> dict:
     p["metadata"].update({
         "id": "customer_orders_example", "name": "Feature views over a persisted-join feature table",
-        "description": "Orders (dbt-built) joined with customers (plain table) are persisted into a feature table; "
-                       "windowed feature views are defined on that table. Synthetic example for FE Atlas issue #8.",
-        "status": "draft", "tags": ["example", "persisted-join", "feature-views", "dbt"]})
+        "description": "Orders (built by a transformation tool) joined with customers (plain table) are persisted into a feature table; "
+                       "windowed feature views are defined on that table, and a training set reads them as of each prediction time. Synthetic example (FE Atlas spec 0.3.0).",
+        "status": "draft", "tags": ["example", "persisted-join", "feature-views", "training-set"]})
+    p["spec_version"] = "0.3.0"
     by_id = {s["id"]: s for s in p["sources"]}
     co = by_id["customer_orders"]
-    co["description"] = "Orders joined with their customer's segment, persisted by the dbt model customer_orders (feature views cannot join tables)."
-    co["lineage"]["description"] = "Persisted join of orders and customers; column origins name the declared sources."
-    co["lineage"]["upstream_columns"] = [{"column": c, "origin": o, "description": d} for c, (o, d) in JOIN_LINEAGE.items()]
+    co["description"] = "Orders joined with their customer's segment, persisted as a feature table (feature views cannot join tables)."
+    co["lineage"]["description"] = "Persisted join of orders and customers."
+    co["lineage"]["upstream_columns"] = [{"column": c, "origin": {"source": s_, "column": col}, "description": d} for c, (s_, col, d) in JOIN_LINEAGE.items()]
+    co["persisted_join"] = {"base": "orders", "relationships": ["order_customer"]}
     # Raw source built by dbt: declared so lineage resolves; no feature reads it directly.
     orders = copy.deepcopy(co)
-    orders.update({"id": "orders", "name": "Orders", "description": "One row per order, built by the dbt model stg_orders."})
+    del orders["persisted_join"]
+    orders.update({"id": "orders", "name": "Orders", "description": "One row per order, staged from the shop's order system."})
     orders["columns"] = [c for c in co["columns"] if c["name"] != "customer_segment"]
     orders["lineage"] = {"description": "Staged orders from the shop's order system.", "code": None, "upstream_columns": [
-        {"column": c["name"], "origin": f"shop_raw.orders.{c['name']}", "description": "Loaded by dbt from the raw orders table."} for c in orders["columns"]]}
+        {"column": c["name"], "origin": f"shop_raw.orders.{c['name']}", "description": "Loaded from the raw orders table."} for c in orders["columns"]]}
     cu = by_id["customers"]
-    cu["description"] = "Existing customer table; no dbt project builds it."
+    cu["description"] = "Existing customer table; no build tool builds it."
     if not any(c["name"] == "segment" for c in cu["columns"]):
         cu["columns"].append({"name": "segment", "type": "string", "description": "Customer segment.", "nullable": True, "unit": None, "classification": "internal"})
         cu["lineage"]["upstream_columns"].append({"column": "segment", "origin": "crm.customers.segment", "description": "Maintained by the CRM."})
-    for sid, ext in DBT.items():
-        s = orders if sid == "orders" else by_id[sid]
-        s["extensions"] = {"dev.featlas:dbt": ext}
-    p["sources"] = [orders, cu, co]
+    for sid, b in BUILD.items():
+        (orders if sid == "orders" else by_id[sid])["build"] = b
+    labels = copy.deepcopy(cu)
+    labels.update({"id": "churn_labels", "name": "Churn labels", "description": "Training spine: customer, prediction time and the churn label.",
+                   "primary_key": ["customer_id", "prediction_at"]})
+    labels["columns"] = [{"name": n, "type": t, "description": d, "nullable": nl, "unit": None, "classification": "internal"} for n, t, nl, d in SPINE_COLUMNS]
+    labels["record_semantics"] = {"kind": "append_only", "logical_key": ["customer_id", "prediction_at"], "duplicate_policy": "collapse_identical"}
+    labels["time"] = {**labels["time"], "event_time": "prediction_at", "available_time": "label_known_at"}
+    labels["lineage"] = {"description": "Labels computed by the ML team.", "code": None, "upstream_columns": [
+        {"column": n, "origin": f"ml.churn_labels.{n}", "description": d} for n, _, _, d in SPINE_COLUMNS]}
+    p["relationships"] = [RELATIONSHIP]
+    p["training_sets"] = [TRAINING_SET]
+    sources = [orders, cu, co, labels]
+    p["sources"] = sources
     # Fixture rows carry every column of the (extended) customers contract.
     seg = {r["customer_id"]: r["segment"] for r in CUSTOMER_ROWS}
     for case in p["acceptance_suites"][0]["cases"]:
@@ -156,6 +193,11 @@ def finish(p: dict) -> dict:
     d = p["deployments"][0]
     for b in d["source_bindings"]:
         b["column_mapping"] = {c["name"]: c["name"] for c in next(s for s in p["sources"] if s["id"] == b["source"])["columns"]}
+    spine = copy.deepcopy(next(b for b in d["source_bindings"] if b["source"] == "customers"))
+    spine.update({"source": "churn_labels", "column_mapping": {n: n for n, *_ in SPINE_COLUMNS}})
+    spine["location"] = {**spine["location"], "namespace": ["main", "ml"], "name": "churn_labels"}
+    d["source_bindings"].append(spine)
+    d["access"]["required_permissions"].append({"resource": "churn_labels", "privilege": "read"})
     d["adapters"][0]["configuration"]["feature_api"] = "feature_views"
     return p
 
