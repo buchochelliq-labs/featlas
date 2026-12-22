@@ -35,9 +35,15 @@ fn logical_fingerprints_survive_rebinding_and_adapter_repinning() {
     let ex06 = load("spec/feature-engineering-spec-v0.2.0/examples/06_store_migration.yaml");
     let pr01 = load("projects/01_fault_count.yaml");
     let pr06 = load("projects/06_store_migration.yaml");
+    // projects/ are upgraded to spec 0.3.0; compare at one spec version, since the project
+    // digest includes spec_version (feature, source and feature-set identities do not).
     let ids: Vec<_> = [&ex01, &ex06, &pr01, &pr06]
         .iter()
-        .map(|l| logical_identities(&l.project))
+        .map(|l| {
+            let mut p = l.project.clone();
+            featlas_core::spec::upgrade(&mut p);
+            logical_identities(&p)
+        })
         .collect();
     for other in &ids[1..] {
         assert_eq!(other.features, ids[0].features);

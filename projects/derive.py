@@ -6,8 +6,10 @@ Rewrites only deployment adapter implementation/version pins (synthetic
 and local output formats (parquet → jsonl, which the local store writes).
 For example 05, which ships only a local deployment, a Databricks deployment
 ``lookup_prod`` is appended, built from lookup_dev by text substitution.
-Logical definitions and acceptance goldens are copied unchanged; the Rust
-test suite asserts that logical fingerprints equal those of the examples.
+Documents are upgraded to FE Atlas spec 0.3.0 (only ``spec_version``
+changes; 0.3.0 is a superset of 0.2.0). Logical definitions and acceptance
+goldens are copied unchanged; the Rust test suite asserts that logical
+fingerprints equal those of the examples.
 """
 import re
 from pathlib import Path
@@ -24,6 +26,9 @@ PINS = [
 
 
 def rewrite(text: str) -> str:
+    # FE Atlas spec 0.3.0 is a superset of 0.2.0: upgrading changes only spec_version.
+    assert "\nspec_version: 0.2.0\n" in text
+    text = text.replace("\nspec_version: 0.2.0\n", "\nspec_version: 0.3.0\n", 1)
     for a, b in PINS:
         text = text.replace(a, b)
     text = re.sub(r"(path: \./example-output/\S+)\.parquet", r"\1.jsonl", text)
@@ -67,7 +72,7 @@ def main() -> None:
         text = rewrite(src.read_text(encoding="utf-8"))
         if src.name == "05_lookup_and_recency.yaml":
             text = databricks_lookup(text)
-        header = f"# Derived from spec/feature-engineering-spec-v0.2.0/examples/{src.name} by projects/derive.py.\n# Only deployment adapter pins/local output formats differ (05 also gains lookup_prod); logical contracts are unchanged.\n"
+        header = f"# Derived from spec/feature-engineering-spec-v0.2.0/examples/{src.name} by projects/derive.py.\n# Upgraded to FE Atlas spec 0.3.0 (spec_version only). Only deployment adapter pins/local output formats differ (05 also gains lookup_prod); logical contracts are unchanged.\n"
         (ROOT / "projects" / src.name).write_text(header + text, encoding="utf-8")
         # Live variant: the same project with Unity Catalog tables in the live test catalog.
         live = text.replace("\n      - example_catalog\n", f"\n      - {LIVE_CATALOG}\n")

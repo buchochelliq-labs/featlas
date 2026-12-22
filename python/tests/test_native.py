@@ -63,7 +63,8 @@ def test_file_digest_is_exact_bytes():
 
 
 def test_logical_identities_survive_rebinding():
-    a = Project.from_path(EXAMPLES / "01_fault_count.yaml").logical_identities
+    # projects/ use spec 0.3.0; compare at one version (the project digest includes spec_version).
+    a = Project(Project.from_path(EXAMPLES / "01_fault_count.yaml").upgrade()).logical_identities
     b = Project.from_path(ROOT / "projects/06_store_migration.yaml").logical_identities
     assert a["features"] == b["features"] and a["logical_project"] == b["logical_project"]
 

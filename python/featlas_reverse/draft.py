@@ -1,4 +1,4 @@
-"""Draft a featlas project (Feature Engineering Specification 0.2.0) from a feature table.
+"""Draft a featlas project (FE Atlas specification 0.3.0) from a feature table.
 
 Inputs: the legacy feature table's description, the SQL that builds it (analyzed by
 ``analyze.analyze_sql``), descriptions of the tables it reads, and ``decisions`` — answers to the
@@ -477,7 +477,7 @@ def draft_spec(target: dict, analysis: Analysis, sources: dict[str, dict], decis
     caps_extra = sorted({"core.as_of_join" if x["valid_time"] else "core.relationship_join" for x in dims if x.get("used")} - set(CORE_CAPS))
     feature_set = {"id": fs_id, "version": "1.0.0", "name": fs_id.replace("_", " ").capitalize(), "description": f"Reverse-engineered from {target['table']}.", "owner": owner, "entity": entity_id, "features": [{"id": f["id"], "version": "1.0.0"} for f in features], "publication": "atomic"}
     project = {
-        "spec_version": "0.2.0", "kind": "FeatureEngineeringProject",
+        "spec_version": "0.3.0", "kind": "FeatureEngineeringProject",
         "metadata": {"id": _ident(_decide(decisions, "project.id", f"{fs_id}_reverse", "Project id", r)), "name": f"{target['table']} (reverse-engineered)", "version": "0.1.0", "description": f"Specification drafted by featlas_reverse from {target['table']} and its code; review every assumption in the drafting report before marking it reviewed.", "owners": [owner], "status": "draft", "tags": ["reverse-engineered"]},
         "entities": [entity], "sources": srcs, "relationships": rels, "features": features, "feature_sets": [feature_set],
         "consumers": [_consumer(fs_id, entity_id, keys, owner)],

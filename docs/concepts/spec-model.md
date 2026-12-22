@@ -10,11 +10,15 @@ changing what a feature means.
 ## Document root
 
 A project is one YAML or JSON document with `kind: FeatureEngineeringProject` and
-`spec_version: 0.2.0`. The root collections are `metadata`, `entities`, `sources`,
-`relationships`, `features`, `feature_sets`, `consumers`, `deployments` and
-`acceptance_suites` (SPECIFICATION §3). The authoritative structure is
-`spec/feature-engineering-spec-v0.2.0/schemas/project.schema.json`; featlas embeds all twelve
-shipped schemas at build time and never fetches a schema (`crates/featlas-core/src/schema.rs`).
+`spec_version: 0.3.0` (FE Atlas specification; `0.2.0` documents are still read). The root
+collections are `metadata`, `entities`, `sources`, `relationships`, `features`,
+`feature_sets`, `consumers`, `deployments` and `acceptance_suites` (SPECIFICATION §3), plus the
+optional `training_sets` of 0.3.0. The authoritative structure is
+`spec/fe-atlas-0.3.0/schema.json` ([Spec versions and JSON Schema](../reference/spec.md)); for
+0.2.0 documents it is `spec/feature-engineering-spec-v0.2.0/schemas/project.schema.json`.
+featlas embeds the schemas at build time and never fetches a schema
+(`crates/featlas-core/src/schema.rs`). 0.3.0 also adds source `build` provenance, column
+`origin` objects and `persisted_join` ([what 0.3.0 adds](https://github.com/buchochelliq-labs/featlas/blob/main/spec/fe-atlas-0.3.0/README.md)).
 
 ```mermaid
 flowchart LR

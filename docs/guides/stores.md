@@ -79,11 +79,22 @@ definitions as `featlas_databricks.feature_views.build`; it has not yet been run
 ### Joins: persist them first, then define Feature Views on the result
 
 Feature Views read one table, so a feature that needs a join is defined in two steps: the join is
-persisted into a table (for example by dbt), and the features are windowed aggregations over that
-table. In the spec the persisted table is a source whose column lineage names the original
-sources (`origin: orders.amount`, `origin: customers.segment`), and dbt provenance goes in the
-`dev.featlas:dbt` extension. `fe-spec explain` then shows lineage back through both steps. Worked
-example: `examples/persisted_join/` (built by its `build.py`).
+persisted into a table, and the features are windowed aggregations over that table. In spec
+0.3.0 the persisted table is a source with `persisted_join: {base, relationships}`, its columns
+name their origin (`origin: {source: customers, column: segment}`), and `build` records how the
+table is built (any tool). `generate` writes the join `SELECT` in Databricks SQL
+(`databricks/persisted_joins/<source>.sql`), and `fe-spec explain` shows lineage back through
+both steps. Worked example: `examples/persisted_join/` (built by its `build.py`).
+
+### Training sets (`databricks/training_sets/<id>.py`)
+
+A 0.3.0 training set (spine source, entity keys, timestamp column, labels, features) becomes a
+`create_training_set(features, fe=None, spark=None)` function that reads the spine table,
+renames its key and timestamp columns to the Feature Views' entity and timeseries columns, and
+calls `fe.create_training_set(df=..., features=[...], label=..., exclude_columns=[...])`. Code is
+written only when every feature is a Feature View, there is one label and the column names line
+up; otherwise `<id>.json` gives the reasons. Pass the features returned by `create_features()`.
+Not yet run on a live workspace.
 
 ## Online Feature Store and Feature Serving (role `online_store`)
 

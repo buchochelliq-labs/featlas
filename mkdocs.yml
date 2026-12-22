@@ -104,6 +104,7 @@ nav:
       - Worked example: reverse/example.md
       - Reference: reverse/reference.md
   - Reference:
+      - Spec versions and JSON Schema: reference/spec.md
       - CLI (fe-spec): reference/cli.md
       - MCP server: reference/mcp.md
       - Python API: reference/python.md

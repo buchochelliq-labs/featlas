@@ -1,0 +1,16 @@
+# Specification versions and JSON Schema
+
+| Version | Owner | Schema | Read by featlas | Written by featlas |
+| --- | --- | --- | --- | --- |
+| **0.3.0** | FE Atlas | [`spec/fe-atlas-0.3.0/schema.json`](https://github.com/buchochelliq-labs/featlas/blob/main/spec/fe-atlas-0.3.0/schema.json) | yes | yes (current) |
+| 0.2.0 | vendored Feature Engineering Specification | [`spec/feature-engineering-spec-v0.2.0/schemas/`](https://github.com/buchochelliq-labs/featlas/tree/main/spec/feature-engineering-spec-v0.2.0/schemas) | yes | only when a 0.2.0 document is written back unchanged |
+
+What 0.3.0 adds (build provenance, column origins, persisted joins, training sets), its rules
+and how to upgrade a 0.2.0 document: [`spec/fe-atlas-0.3.0/README.md`](https://github.com/buchochelliq-labs/featlas/blob/main/spec/fe-atlas-0.3.0/README.md).
+
+* The schema is JSON Schema Draft 2020-12 and self-contained. Editors can use it for completion
+  and structure checks; semantic checks (references, types, time, leakage) still need `featlas`.
+* `crates/featlas-core/tests/json_schema.rs` checks that it names exactly the fields of the Rust
+  model types (`featlas_core::model`, which derive `schemars::JsonSchema`) and that every example
+  validates against it.
+* Upgrade: `fe-spec upgrade old.yaml --out new.yaml`.
