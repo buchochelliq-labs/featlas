@@ -182,3 +182,70 @@ fn an_objects_own_fields_win_over_its_profile() {
         p.sources[1].quality.null_key_policy
     );
 }
+
+#[test]
+fn an_unknown_profile_is_an_error_even_without_a_profiles_map() {
+    let (loaded, _) = load_path(&path()).unwrap();
+    let mut doc = to_value(&loaded.unwrap().project);
+    doc["features"][0]["profile"] = json!("nope");
+    for profiles in [None, Some(json!({}))] {
+        let mut d = doc.clone();
+        if let Some(m) = &profiles {
+            d["profiles"] = m.clone();
+        }
+        let (loaded, report) =
+            load_project(serde_json::to_string(&d).unwrap().as_bytes(), Format::Json);
+        assert!(loaded.is_none(), "profiles = {profiles:?}");
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|x| x.code == "PROFILE_UNKNOWN" && x.path == "/features/0/profile"),
+            "{profiles:?}: {:#?}",
+            report.diagnostics
+        );
+    }
+}
+
+/// An object overriding a profile value with an empty/default value survives
+/// load -> emit -> reload: labels [], tags [], offset-free windows, no lifecycle.
+#[test]
+fn empty_or_default_overrides_of_a_profile_survive_a_round_trip() {
+    let (loaded, _) = load_path(&path()).unwrap();
+    let mut doc = to_value(&loaded.unwrap().project);
+    doc["profiles"] = json!({
+        "labelled": {"applies_to": "training_sets", "values": {"spine": {"labels": ["churned"]}}},
+        "tagged": {"applies_to": "features", "values": {"tags": ["orders"], "lifecycle": {"status": "active", "note": "reviewed"}}},
+    });
+    doc["training_sets"][0]["profile"] = json!("labelled");
+    doc["training_sets"][0]["spine"]["labels"] = json!([]);
+    for (i, f) in doc["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        f["profile"] = json!("tagged");
+        if i == 0 {
+            f["tags"] = json!([]); // override: no tags
+        }
+    }
+    let (loaded, report) = load_project(
+        serde_json::to_string(&doc).unwrap().as_bytes(),
+        Format::Json,
+    );
+    assert!(report.passed(), "{:#?}", report.diagnostics);
+    let mut p = loaded.unwrap().project;
+    assert!(p.training_sets[0].spine.labels.is_empty() && p.features[0].tags.is_empty());
+    assert_eq!(p.features[1].tags, vec!["orders".to_string()]);
+    // In memory: one feature drops the profile's lifecycle.
+    p.features[2].lifecycle = None;
+    let text = to_yaml(&p);
+    let (again, report) = load_project(text.as_bytes(), Format::Yaml);
+    assert!(report.passed(), "{:#?}\n{text}", report.diagnostics);
+    assert_eq!(
+        again.unwrap().project,
+        p,
+        "model changed across emit and reload"
+    );
+}
