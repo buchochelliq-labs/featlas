@@ -197,6 +197,12 @@ def finish(p: dict) -> dict:
     spine.update({"source": "churn_labels", "column_mapping": {n: n for n, *_ in SPINE_COLUMNS}})
     spine["location"] = {**spine["location"], "namespace": ["main", "ml"], "name": "churn_labels"}
     d["source_bindings"].append(spine)
+    # orders is not read by any feature; its binding names its table for the persisted-join SQL.
+    ob = copy.deepcopy(spine)
+    ob.update({"source": "orders", "column_mapping": {c["name"]: c["name"] for c in orders["columns"]}})
+    ob["location"] = {**ob["location"], "namespace": ["main", "sales"], "name": "orders"}
+    d["source_bindings"].append(ob)
+    d["access"]["required_permissions"].append({"resource": "orders", "privilege": "read"})
     d["access"]["required_permissions"].append({"resource": "churn_labels", "privilege": "read"})
     d["adapters"][0]["configuration"]["feature_api"] = "feature_views"
     return p

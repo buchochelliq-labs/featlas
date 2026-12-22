@@ -1065,6 +1065,22 @@ deployments:
       prediction_at: prediction_at
       label_known_at: label_known_at
       churned: churned
+  - source: orders
+    version: '1.0.0'
+    adapter: databricks_platform
+    read_only: true
+    location:
+      kind: table
+      namespace:
+      - main
+      - sales
+      name: orders
+      format: delta
+    column_mapping:
+      order_id: order_id
+      customer_id: customer_id
+      ordered_at: ordered_at
+      amount: amount
   output_targets:
   - feature_set: customer_order_features
     version: '1.0.0'
@@ -1179,6 +1195,8 @@ deployments:
       privilege: read
     - resource: customer_order_features
       privilege: write
+    - resource: orders
+      privilege: read
     - resource: churn_labels
       privilege: read
     purpose: Regenerate the reverse-engineered feature table.

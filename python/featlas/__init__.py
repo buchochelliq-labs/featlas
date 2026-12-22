@@ -1,4 +1,4 @@
-"""featlas: Python bindings to the featlas Rust core (feature engineering specification 0.2.0).
+"""featlas: Python bindings to the featlas Rust core (FE Atlas specification 0.3.0; reads 0.2.0).
 
 All semantics live in Rust (``featlas._native``); this module only converts
 between Python objects and the core's JSON. Documents are passed as exact
@@ -20,12 +20,13 @@ from typing import Any
 
 from . import _native
 
-__all__ = ["Project", "FeatlasError", "validate", "CORE_VERSION", "API_SCHEMA", "SPEC_VERSION"]
+__all__ = ["Project", "FeatlasError", "validate", "CORE_VERSION", "API_SCHEMA", "SPEC_VERSION", "SUPPORTED_SPEC_VERSIONS"]
 __version__ = "0.1.0"
 
 CORE_VERSION: str = _native.CORE_VERSION
 API_SCHEMA: str = _native.API_SCHEMA
 SPEC_VERSION: str = _native.SPEC_VERSION
+SUPPORTED_SPEC_VERSIONS: list[str] = list(_native.SUPPORTED_SPEC_VERSIONS)
 
 
 class FeatlasError(Exception):
@@ -112,6 +113,14 @@ class Project:
 
     def labels(self, consumer: str, label_input: dict) -> dict:
         return self._c(_native.labels, consumer, json.dumps(label_input))["dataset"]
+
+    def upgrade(self) -> str:
+        """The document upgraded to the current spec version (YAML text)."""
+        return self._c(_native.upgrade)["document"]
+
+    def persisted_join_sql(self, source: str) -> dict:
+        """Platform-neutral join SELECT of a persisted-join source: {source, sql, notes}."""
+        return self._c(_native.persisted_join_sql, source)
 
     def label_requests(self, consumer: str, rows: list[dict], source_status: dict) -> dict:
         """Eligible and excluded label requests (maturity and completeness; no label data)."""

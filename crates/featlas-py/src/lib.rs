@@ -185,12 +185,27 @@ fn label_requests(
     out(py.detach(|| api::label_requests(document, f, consumer, &input)))
 }
 
+/// Upgrade a document to the current spec version; returns the YAML text.
+#[pyfunction]
+fn upgrade(py: Python<'_>, document: &[u8], format: &str) -> PyResult<String> {
+    let f = fmt(format)?;
+    out(py.detach(|| api::upgrade(document, f)))
+}
+
+/// The platform-neutral join SELECT of a persisted-join source.
+#[pyfunction]
+fn persisted_join_sql(py: Python<'_>, document: &[u8], format: &str, source: &str) -> PyResult<String> {
+    let f = fmt(format)?;
+    out(py.detach(|| api::persisted_join_sql(document, f, source)))
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("FeatlasError", m.py().get_type::<FeatlasError>())?;
     m.add("API_SCHEMA", api::API_SCHEMA)?;
     m.add("CORE_VERSION", featlas_core::plan::CORE_VERSION)?;
-    m.add("SPEC_VERSION", "0.2.0")?;
+    m.add("SPEC_VERSION", featlas_core::spec::CURRENT)?;
+    m.add("SUPPORTED_SPEC_VERSIONS", featlas_core::spec::SUPPORTED.to_vec())?;
     for f in [
         wrap_pyfunction!(validate, m)?,
         wrap_pyfunction!(hash, m)?,
@@ -206,6 +221,8 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(migration_plan, m)?,
         wrap_pyfunction!(labels, m)?,
         wrap_pyfunction!(label_requests, m)?,
+        wrap_pyfunction!(upgrade, m)?,
+        wrap_pyfunction!(persisted_join_sql, m)?,
     ] {
         m.add_function(f)?;
     }

@@ -16,7 +16,7 @@ use std::process::ExitCode;
 #[command(
     name = "fe-spec",
     version,
-    about = "Feature engineering specification 0.2.0 toolchain (featlas)"
+    about = "FE Atlas feature engineering specification 0.3.0 toolchain (featlas); reads 0.2.0"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -47,6 +47,13 @@ enum Command {
     },
     /// Print the logical and logical-semantic identities (hashes).
     Hash { project: PathBuf },
+    /// Upgrade a document to the current spec version (0.3.0) and write it as YAML.
+    Upgrade {
+        project: PathBuf,
+        /// Output file (default: standard output).
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Build the target-neutral plan for a deployment, with adapter preflight.
     Plan {
         project: PathBuf,
@@ -160,6 +167,7 @@ fn main() -> ExitCode {
             format,
         } => commands::explain(&project, &feature, format),
         Command::Hash { project } => commands::hash(&project),
+        Command::Upgrade { project, out } => commands::upgrade(&project, out.as_deref()),
         Command::Plan {
             project,
             deployment,

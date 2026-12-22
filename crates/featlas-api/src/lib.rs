@@ -419,6 +419,21 @@ pub fn generate(
                 feature_views.insert(fs.id.clone(), fv);
             }
         }
+        // 0.3.0: persisted-join SELECTs and training sets over the Feature Views above.
+        let (join_files, joins) = featlas_adapters::databricks_codegen::persisted_joins(&l.project, d);
+        if !join_files.is_empty() || joins["joins"].as_array().is_some_and(|j| !j.is_empty()) {
+            files.extend(join_files);
+            files.insert("databricks/persisted_joins.json".into(), serde_json::to_string_pretty(&joins).unwrap());
+        }
+        let mappings: Vec<&Value> = feature_views.values().collect();
+        for ts in &l.project.training_sets {
+            let (report, code) = featlas_adapters::databricks_codegen::training_set(&l.project, d, plan, ts, &mappings);
+            let base = format!("databricks/training_sets/{}", ts.id.replace(['/', '\\'], "_"));
+            files.insert(format!("{base}.json"), serde_json::to_string_pretty(&report).unwrap());
+            if let Some(code) = code {
+                files.insert(format!("{base}.py"), code);
+            }
+        }
         // Scheduled deployments: a paused Databricks job running every feature set (SEM-DEPLOY-003).
         if d.execution.orchestrator.is_some() && matches!(d.schedule, featlas_core::model::Schedule::Interval { .. }) {
             let job = databricks::job_bundle(plan, d, &l.project.metadata.id)
@@ -574,6 +589,25 @@ pub fn label_requests(bytes: &[u8], format: Format, consumer: &str, input: &Valu
 }
 
 /// Parse an untrusted JSON value under the restricted profile (duplicate keys rejected).
+/// Upgrade a document to the current spec version (0.3.0) and write it as YAML.
+pub fn upgrade(bytes: &[u8], format: Format) -> ApiResult {
+    let mut l = load(bytes, format)?;
+    let from = l.project.spec_version.clone();
+    featlas_core::spec::upgrade(&mut l.project);
+    Ok(envelope(
+        "upgrade",
+        json!({"from": from, "to": l.project.spec_version, "document": featlas_core::emit::to_yaml(&l.project)}),
+    ))
+}
+
+/// The platform-neutral join SELECT of a persisted-join source (logical names, ANSI quoting).
+pub fn persisted_join_sql(bytes: &[u8], format: Format, source: &str) -> ApiResult {
+    let l = load(bytes, format)?;
+    let j = featlas_core::join::plain_join_sql(&l.project, source)
+        .map_err(|m| ApiError::new("PERSISTED_JOIN_UNAVAILABLE", m, Value::Null))?;
+    Ok(envelope("persisted_join_sql", serde_json::to_value(j).unwrap()))
+}
+
 pub fn parse_json(text: &str) -> Result<Value, ApiError> {
     let wrapped = format!("{{\"v\": {text}}}");
     featlas_core::parse::parse_bytes(wrapped.as_bytes(), Format::Json)

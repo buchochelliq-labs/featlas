@@ -24,7 +24,8 @@ def fe_spec() -> str | None:
 
 
 def test_module_metadata():
-    assert featlas.SPEC_VERSION == "0.2.0"
+    assert featlas.SPEC_VERSION == "0.3.0"
+    assert featlas.SUPPORTED_SPEC_VERSIONS == ["0.2.0", "0.3.0"]
     assert featlas.API_SCHEMA == "featlas.api/v1"
     assert featlas.CORE_VERSION == "0.1.0"
 
