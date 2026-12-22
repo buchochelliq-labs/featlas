@@ -93,6 +93,7 @@ nav:
       - Writing feature specs: guides/authoring.md
       - Databricks: guides/databricks.md
       - Stores and feature APIs: guides/stores.md
+      - Using the Rust library: guides/library.md
       - Reviewing evidence: guides/reviewing.md
   - Reverse engineering:
       - reverse/index.md

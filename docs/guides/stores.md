@@ -65,6 +65,26 @@ compares them with featlas' snapshot (`compare`); registering them in Unity Cata
 comparison (`tests/test_databricks_platform.py::test_feature_views_parity`); it passed in platform
 run 42993010899 on Databricks Free Edition with 0 mismatches.
 
+### Generated registration code (`create_features.py`)
+
+With `feature_api: feature_views`, `generate` also writes
+`databricks/<feature_set>/create_features.py`. It defines `create_features(fe=None, catalog=...,
+schema=...)`, which calls `fe.create_feature(...)` once per mapped feature (a `DeltaTableSource`
+with its `filter_condition`, an `AggregationFunction` with a `RollingWindow`, the entity keys and
+the timeseries column) and returns them by featlas feature id. Features that do not map are listed
+at the end of the file with their reasons. Importing the file does nothing; calling the function
+creates Unity Catalog objects. `tests/test_feature_view_code.py` checks that it builds the same
+definitions as `featlas_databricks.feature_views.build`; it has not yet been run on a workspace.
+
+### Joins: persist them first, then define Feature Views on the result
+
+Feature Views read one table, so a feature that needs a join is defined in two steps: the join is
+persisted into a table (for example by dbt), and the features are windowed aggregations over that
+table. In the spec the persisted table is a source whose column lineage names the original
+sources (`origin: orders.amount`, `origin: customers.segment`), and dbt provenance goes in the
+`dev.featlas:dbt` extension. `fe-spec explain` then shows lineage back through both steps. Worked
+example: `examples/persisted_join/` (built by its `build.py`).
+
 ## Online Feature Store and Feature Serving (role `online_store`)
 
 Deployment shape (from `projects/live/platform.yaml`, deployment `fault_online`):

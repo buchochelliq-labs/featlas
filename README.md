@@ -14,7 +14,8 @@ An implementation of the **Feature Engineering Specification 0.2.0** (vendored u
   bindings all call it, so every transport returns identical results.
 * **`crates/featlas-cli`** — the `fe-spec` CLI and a read-only MCP stdio server. Text output is
   rendered with [rs-rich](https://crates.io/crates/rs-rich) (colour only on a terminal; `NO_COLOR`
-  honoured); `--format json` and MCP output are unaffected. Needs Rust ≥ 1.90.
+  honoured); `--format json` and MCP output are unaffected. Needs Rust ≥ 1.90 (the libraries
+  `featlas-core`, `featlas-adapters` and `featlas-api` need only Rust ≥ 1.85).
 * **`crates/featlas-py`** — PyO3 bindings, built by maturin into the `featlas._native` extension
   (abi3, CPython ≥ 3.12).
 * **`python/featlas`** — the Python package: `Project` wrapper over the native core.
@@ -28,7 +29,8 @@ An implementation of the **Feature Engineering Specification 0.2.0** (vendored u
 | Canonical core, fixtures (50/50 reference cases; 3 adapter-only cases not executed), negatives | Done, local evidence |
 | Databricks code generation | Done; differential-tested on **local Apache Spark 4.0.1** (46 cases) |
 | **Live Databricks acceptance** | **Passed on Databricks Free Edition (AWS, serverless)**, run 42771706619: differential 49/49 and Unity Catalog publication 7/7 (`docs/evidence/databricks-live/`). **Azure Databricks: not run.** Run 42984352013 on the current adapter (60/60 differential incl. quality and labels, 8/8 publication) is pinned in the adapter lock: those capabilities report `supported_native` with live evidence; scheduling is generated but unobserved, so `execution_ready: false`. |
-| Online store/serving, Feature Views | Not implemented (reported unsupported) |
+| Feature Views | Per-feature exact mapping (`feature_api: feature_views`, DECISIONS D16); mapped values verified live (platform run 42993010899). `generate` also writes `create_features.py` with `fe.create_feature` calls; that registration code has not been run live yet. |
+| Online store/serving | Generated and tested locally; online visibility not observed live (`unverified`), see `docs/status.md` |
 | Job scheduling | Paused Databricks job generated (DECISIONS D14); not deployed or run (`unverified`) |
 | Learned/custom execution | Unsupported by design (contracts validated, never executed) |
 | Storage rebinding | Boundary proof with an in-memory test double (example 06); not a second production store or a migration |

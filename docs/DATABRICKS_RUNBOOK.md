@@ -59,5 +59,6 @@ digests, commit evidence, and timings. Then pin successful versions in an adapte
 
 ## Out of scope until separately evidenced
 
-Online store/Feature Serving, Feature Views lowering, job scheduling (`core.scheduling`),
-learned/custom execution, label dataset construction on Spark.
+Online store/Feature Serving visibility, live registration of the generated Feature Views
+(`create_features.py`), job scheduling (`core.scheduling`) and learned/custom execution. See
+`docs/status.md` for what has been verified since this list was first written.
