@@ -38,6 +38,14 @@ it; `fe-spec explain` says so explicitly:
   availability: available_time ≤ as_of
 ```
 
+In spec 0.3.0 a window may also end before `as_of` (`window.offset_seconds`, spec 14.7), for
+"the week before last". The window becomes *T − offset − W* to *T − offset*; rows must still be
+available by *T*. `fe-spec explain` then prints, for a one-day offset:
+
+```text
+  event window: [as_of − 86400s − 604800s, as_of − 86400s) (offset 86400s; rows still count if available by as_of; publication delay 0s never shifts it)
+```
+
 The `evaluate` trace for the boundary case shows the filter in action (4 supplied rows, 2 inside
 the window):
 

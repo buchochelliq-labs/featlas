@@ -207,7 +207,11 @@ pub fn explain(path: &Path, feature: &str, format: OutFormat) -> Result<ExitCode
         format!("  entity: {} (keys: {})", f.entity, p.entity(&f.entity).map(|e| e.keys.iter().map(|k| format!("{}{}", k.name, if k.is_tenant { " [tenant]" } else { "" })).collect::<Vec<_>>().join(", ")).unwrap_or_default()),
         format!("  output: {}{} unit={:?}", f.output.ty.as_str(), if f.output.nullable { "?" } else { "" }, f.output.unit),
         format!("  transform: {}", f.transform.kind()),
-        format!("  event window: {}as_of − {}s, as_of{} (publication delay {}s never shifts it)", lb(w.lower, "[", "("), w.lookback_seconds, lb(w.upper, "]", ")"), f.time.publication.delay_seconds),
+        if w.offset_seconds == 0 {
+            format!("  event window: {}as_of − {}s, as_of{} (publication delay {}s never shifts it)", lb(w.lower, "[", "("), w.lookback_seconds, lb(w.upper, "]", ")"), f.time.publication.delay_seconds)
+        } else {
+            format!("  event window: {}as_of − {}s − {}s, as_of − {}s{} (offset {}s; rows still count if available by as_of; publication delay {}s never shifts it)", lb(w.lower, "[", "("), w.offset_seconds, w.lookback_seconds, w.offset_seconds, lb(w.upper, "]", ")"), w.offset_seconds, f.time.publication.delay_seconds)
+        },
         format!("  availability: available_time {} as_of", lb(f.time.availability.upper, "≤", "<")),
         format!("  history: {}s contiguous, earliest_as_of {}", f.history.required_seconds, f.history.earliest_as_of),
         format!("  missingness: empty={:?} null_input={:?} insufficient_history={:?} source_unavailable={:?}", f.missingness.empty, f.missingness.null_input, f.missingness.insufficient_history, f.missingness.source_unavailable),
