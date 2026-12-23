@@ -1438,6 +1438,12 @@
         },
         "upper": {
           "$ref": "#/$defs/boundary"
+        },
+        "offset_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31622400000,
+          "description": "Shifts the window back by this many seconds: [as_of - offset - lookback, as_of - offset) with the declared bounds. Default 0. Rows must still be available by as_of; history must cover lookback + offset."
         }
       },
       "required": [

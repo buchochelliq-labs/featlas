@@ -604,7 +604,12 @@ impl<'a> Evaluator<'a> {
         let avail = f.time.availability.upper;
         let rows = self.reconstruct(&f.id, &ps.id, avail)?;
         let w = &f.time.window;
-        let t = self.req.as_of;
+        // The window ends offset_seconds before as_of (0 by default); availability stays as_of.
+        let t = self
+            .req
+            .as_of
+            .checked_sub_seconds(w.offset_seconds)
+            .ok_or_else(|| err("NUMERIC_OVERFLOW", "SEM-TIME-001", "Window offset underflows"))?;
         let start = t
             .checked_sub_seconds(w.lookback_seconds)
             .ok_or_else(|| err("NUMERIC_OVERFLOW", "SEM-TIME-001", "Window underflows"))?;

@@ -1586,12 +1586,26 @@ fn check_feature(c: &mut Ctx, fi: usize, f: &Feature) {
             c.warn("EMPTY_IDENTITY_REVIEW", "SEM-TRANS-004", format!("{base}/missingness/empty"), "A known-empty identity for sum/mean/min/max is a semantic choice; confirm it is intended", &[fid]);
         }
     }
-    if f.history.required_seconds < f.time.window.lookback_seconds {
+    let reach = f.time.window.lookback_seconds.saturating_add(f.time.window.offset_seconds);
+    if f.history.required_seconds < reach {
         c.err(
             "HISTORY_WINDOW_MISMATCH",
             "SEM-MISS-003",
             format!("{base}/history/required_seconds"),
-            "Contiguous history must cover the feature window",
+            if f.time.window.offset_seconds > 0 {
+                format!("Contiguous history must cover the feature window: lookback + offset = {reach} seconds")
+            } else {
+                "Contiguous history must cover the feature window".to_string()
+            },
+            &[fid],
+        );
+    }
+    if f.time.window.offset_seconds < 0 {
+        c.err(
+            "INVALID_WINDOW",
+            "SEM-TIME-001",
+            format!("{base}/time/window/offset_seconds"),
+            "A window offset shifts the window back and cannot be negative (that would read after as_of)",
             &[fid],
         );
     }
@@ -2471,7 +2485,7 @@ fn check_deployment(c: &mut Ctx, di: usize, d: &Deployment) {
         .iter()
         .filter_map(|t| p.feature_set(&t.feature_set))
         .flat_map(|fs| fs.features.iter().filter_map(|m| p.feature(&m.id)))
-        .map(|f| f.time.window.lookback_seconds)
+        .map(|f| f.time.window.lookback_seconds.saturating_add(f.time.window.offset_seconds))
         .max()
         .unwrap_or(0);
     if d.output_retention_seconds < max_lookback {

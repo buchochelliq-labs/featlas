@@ -184,3 +184,13 @@ fn complete_draft_through_the_api() {
     let e = featlas_api::complete_draft(out["document"].as_str().unwrap().as_bytes(), Format::Yaml, &serde_json::to_value(&f).unwrap()).unwrap_err();
     assert_eq!(e.code, "DRAFT_NOT_COMPLETED");
 }
+
+#[test]
+fn databricks_refuses_offset_windows_until_they_are_lowered() {
+    let text = example().replacen("      lookback_seconds: 604800\n", "      lookback_seconds: 604800\n      offset_seconds: 86400\n", 1);
+    assert_ne!(text, example());
+    let text = text.replacen("    required_seconds: 604800\n", "    required_seconds: 691200\n", 1);
+    let e = featlas_api::generate(text.as_bytes(), Format::Yaml, "customer_orders_databricks", None).unwrap_err();
+    assert_eq!(e.code, "PLANNING_FAILED", "{e:?}");
+    assert!(e.detail.to_string().contains("core.window_offset"), "{}", e.detail);
+}

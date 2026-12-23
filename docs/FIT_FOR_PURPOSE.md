@@ -183,7 +183,7 @@ tests still pass.
 
 ## Spec refinement ("for everyone's sanity")
 
-A review of the 0.3.0 spec listed 13 improvements. Done in this branch (all optional, additive):
+A review of the 0.3.0 spec listed 13 improvements. Done (all optional, additive; landed in PR #11):
 
 | Item | What changed | Tests |
 | --- | --- | --- |
@@ -192,7 +192,15 @@ A review of the 0.3.0 spec listed 13 improvements. Done in this branch (all opti
 | Profiles | Named shared defaults (`profiles`, `profile`) for any collection; expanded on read, compacted on write; identities unchanged (FEA-PROF-001). On the example, sources and features shrink about 30% (lists such as columns and inputs stay per object). | `profiles.rs` |
 | Primer | `spec/fe-atlas-0.3.0/PRIMER.md`: a non-normative, plain-language tour with excerpts from the example. | link check in `spec_bundle.rs` |
 
-Not done yet (bigger semantic changes, for separate decisions): offset and calendar windows;
+Also done, on the offset-windows branch: **offset windows**, `window.offset_seconds`
+(spec 14.7). The local evaluator computes them, history must cover lookback plus offset, and
+the Databricks adapter refuses them at planning (`core.window_offset` unsupported) until they
+are lowered and run live. Tests: `core/tests/offset_windows.rs` (a sum shifted back one day,
+expected values worked out by hand; the history rule; identities unchanged when the offset is 0; a
+negative offset rejected) and `api/tests/databricks_codegen.rs`
+(`databricks_refuses_offset_windows_until_they_are_lowered`).
+
+Not done yet (bigger semantic changes, for separate decisions): calendar windows;
 more aggregations (standard deviation, variance, percentiles) and types (decimal, arrays for
 embeddings); one label concept shared by consumers and training sets; deriving feature lineage
 instead of declaring it; multi-file projects (shared source catalogs); row-level steps and chains
