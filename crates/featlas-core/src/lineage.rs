@@ -160,8 +160,24 @@ pub fn feature_lineage(p: &Project, feature_id: &str) -> Option<Lineage> {
     Some(source_lineage(p, roots.iter().map(String::as_str)))
 }
 
-/// The declared columns a source column comes from, transitively (including itself).
+/// The declared columns a source column is a copy of, transitively (including itself): origins
+/// with `derivation: computed` are not followed. Used by the label-leakage check.
+pub fn column_copies(p: &Project, source: &str, column: &str) -> BTreeSet<(String, String)> {
+    ancestry(p, source, column, true)
+}
+
+/// The declared columns a source column comes from (copied or computed), transitively
+/// (including itself).
 pub fn column_ancestry(p: &Project, source: &str, column: &str) -> BTreeSet<(String, String)> {
+    ancestry(p, source, column, false)
+}
+
+fn ancestry(
+    p: &Project,
+    source: &str,
+    column: &str,
+    copies_only: bool,
+) -> BTreeSet<(String, String)> {
     let mut out = BTreeSet::new();
     let mut stack = vec![(source.to_string(), column.to_string())];
     while let Some((s, c)) = stack.pop() {
@@ -175,7 +191,11 @@ pub fn column_ancestry(p: &Project, source: &str, column: &str) -> BTreeSet<(Str
                 .iter()
                 .filter(|u| u.column == c)
             {
-                if let Some(r) = u.origin.column_ref() {
+                if let Some(r) = u
+                    .origin
+                    .column_ref()
+                    .filter(|r| !copies_only || r.derivation.is_copy())
+                {
                     stack.push((r.source.clone(), r.column.clone()));
                 }
             }

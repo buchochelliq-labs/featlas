@@ -5,6 +5,9 @@
 | **0.3.0** | FE Atlas | [`spec/fe-atlas-0.3.0/schema.json`](https://github.com/buchochelliq-labs/featlas/blob/main/spec/fe-atlas-0.3.0/schema.json) | yes | yes (current) |
 | 0.2.0 | vendored Feature Engineering Specification | [`spec/feature-engineering-spec-v0.2.0/schemas/`](https://github.com/buchochelliq-labs/featlas/tree/main/spec/feature-engineering-spec-v0.2.0/schemas) | yes | only when a 0.2.0 document is written back unchanged |
 
+New to the spec? Read the plain-language primer first:
+[`spec/fe-atlas-0.3.0/PRIMER.md`](https://github.com/buchochelliq-labs/featlas/blob/main/spec/fe-atlas-0.3.0/PRIMER.md).
+
 The 0.3.0 specification stands on its own:
 [`spec/fe-atlas-0.3.0/SPECIFICATION.md`](https://github.com/buchochelliq-labs/featlas/blob/main/spec/fe-atlas-0.3.0/SPECIFICATION.md)
 (the 0.2.0 text plus the 0.3.0 rules in section 14 and versions in section 15) and its rule

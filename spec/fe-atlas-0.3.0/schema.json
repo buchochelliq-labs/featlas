@@ -96,6 +96,16 @@
         "$ref": "#/$defs/draftFeature"
       },
       "description": "Recovered features whose contract is incomplete. Validated loosely, never planned or generated until completed and moved to features. Optional."
+    },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/profile"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "description": "Named shared defaults. Optional."
     }
   },
   "required": [
@@ -700,6 +710,10 @@
         "id": {
           "$ref": "#/$defs/identifier"
         },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
+        },
         "version": {
           "$ref": "#/$defs/version"
         },
@@ -856,6 +870,10 @@
         "id": {
           "$ref": "#/$defs/identifier"
         },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
+        },
         "version": {
           "$ref": "#/$defs/version"
         },
@@ -995,6 +1013,10 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/identifier"
+        },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
         },
         "version": {
           "$ref": "#/$defs/version"
@@ -2700,6 +2722,10 @@
         "id": {
           "$ref": "#/$defs/identifier"
         },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
+        },
         "version": {
           "$ref": "#/$defs/version"
         },
@@ -2761,6 +2787,18 @@
         "acceptance": {
           "$ref": "#/$defs/featureAcceptance"
         },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Searchable labels. Metadata."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
         "imported_from": {
           "$ref": "#/$defs/importedFrom"
         },
@@ -2795,6 +2833,10 @@
         "id": {
           "$ref": "#/$defs/identifier"
         },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
+        },
         "version": {
           "$ref": "#/$defs/version"
         },
@@ -2827,6 +2869,18 @@
         "publication": {
           "const": "atomic",
           "description": "All values in one entity/as-of snapshot become visible together."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Searchable labels. Metadata."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
         },
         "imported_from": {
           "$ref": "#/$defs/importedFrom"
@@ -2975,6 +3029,10 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/identifier"
+        },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
         },
         "version": {
           "$ref": "#/$defs/version"
@@ -3410,6 +3468,10 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/identifier"
+        },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
         },
         "version": {
           "$ref": "#/$defs/version"
@@ -4664,6 +4726,13 @@
         "column": {
           "$ref": "#/$defs/columnName",
           "description": "Declared column of that source."
+        },
+        "derivation": {
+          "enum": [
+            "copy",
+            "computed"
+          ],
+          "description": "copy (default): the column holds that column's values. computed: it is derived from that column (an aggregate, a forward-looking label, ...). Lineage follows both; the label-leakage check follows only copies."
         }
       },
       "required": [
@@ -4790,6 +4859,10 @@
         "id": {
           "$ref": "#/$defs/identifier"
         },
+        "profile": {
+          "$ref": "#/$defs/identifier",
+          "description": "Profile this object inherits fields from."
+        },
         "version": {
           "$ref": "#/$defs/version"
         },
@@ -4819,6 +4892,18 @@
           },
           "minItems": 1,
           "uniqueItems": true
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Searchable labels. Metadata."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
         },
         "imported_from": {
           "$ref": "#/$defs/importedFrom"
@@ -5023,6 +5108,84 @@
       "required": [
         "entity_keys",
         "value"
+      ],
+      "additionalProperties": false
+    },
+    "versionRef": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "An object id and exact version."
+    },
+    "lifecycle": {
+      "type": "object",
+      "description": "Where an object is in its life. Metadata: never changes meaning or identity.",
+      "properties": {
+        "status": {
+          "enum": [
+            "active",
+            "deprecated",
+            "retired"
+          ],
+          "description": "active: in use. deprecated: still works; users get a warning pointing at the replacement. retired: must not be used; any reference is an error."
+        },
+        "replaced_by": {
+          "$ref": "#/$defs/versionRef",
+          "description": "The object to use instead (same kind)."
+        },
+        "since": {
+          "$ref": "#/$defs/utcTimestamp",
+          "description": "When the status took effect."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "profile": {
+      "type": "object",
+      "description": "Named shared defaults: objects of the named collection that say `profile: <name>` inherit `values` for every field they do not set themselves (maps merge, lists and scalars replace). Expanded when the document is read; this schema validates the expanded document.",
+      "properties": {
+        "applies_to": {
+          "enum": [
+            "entities",
+            "sources",
+            "relationships",
+            "features",
+            "feature_sets",
+            "consumers",
+            "deployments",
+            "training_sets"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "values": {
+          "type": "object",
+          "description": "Any subset of the fields of an object of that collection."
+        }
+      },
+      "required": [
+        "applies_to",
+        "values"
       ],
       "additionalProperties": false
     }

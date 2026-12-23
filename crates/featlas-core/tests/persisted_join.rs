@@ -89,10 +89,8 @@ fn broken_declarations_are_errors_with_paths() {
         .unwrap()
         .relationships
         .push("missing_rel".into());
-    co.lineage.upstream_columns[3].origin = Origin::Column(SourceColumnRef {
-        source: "churn_labels".into(),
-        column: "churned".into(),
-    });
+    co.lineage.upstream_columns[3].origin =
+        Origin::Column(SourceColumnRef::copy("churn_labels", "churned"));
     co.columns
         .iter_mut()
         .find(|c| c.name == "customer_segment")
@@ -130,5 +128,26 @@ fn a_relationship_that_does_not_start_at_the_base_is_rejected() {
             .any(|x| x.starts_with("PERSISTED_JOIN_RELATIONSHIP_NOT_FROM_BASE")),
         "{:?}",
         codes(&p)
+    );
+}
+
+#[test]
+fn a_persisted_join_copies_columns_and_cannot_compute_them() {
+    use featlas_core::model::Derivation;
+    let mut p = example();
+    let si = p
+        .sources
+        .iter()
+        .position(|s| s.id == "customer_orders")
+        .unwrap();
+    if let Origin::Column(r) = &mut p.sources[si].lineage.upstream_columns[3].origin {
+        r.derivation = Derivation::Computed;
+    }
+    let c = codes(&p);
+    assert!(
+        c.contains(&format!(
+            "PERSISTED_JOIN_COLUMN_ORIGIN /sources/{si}/lineage/upstream_columns/3/origin"
+        )),
+        "{c:#?}"
     );
 }

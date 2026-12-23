@@ -220,6 +220,33 @@ pub struct UpstreamColumn {
 pub struct SourceColumnRef {
     pub source: String,
     pub column: String,
+    /// `copy` (default): the column holds that column's values. `computed`: it is derived from
+    /// that column (an aggregate, a forward-looking label, ...). Lineage follows both; the
+    /// label-leakage check follows only copies.
+    #[serde(default, skip_serializing_if = "Derivation::is_copy")]
+    pub derivation: Derivation,
+}
+
+impl SourceColumnRef {
+    /// A column copied from `source.column`.
+    pub fn copy(source: impl Into<String>, column: impl Into<String>) -> Self {
+        SourceColumnRef { source: source.into(), column: column.into(), derivation: Derivation::Copy }
+    }
+}
+
+/// How a column relates to the declared column it comes from (0.3.0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Derivation {
+    #[default]
+    Copy,
+    Computed,
+}
+
+impl Derivation {
+    pub fn is_copy(&self) -> bool {
+        *self == Derivation::Copy
+    }
 }
 
 /// Where a source column comes from: a declared source's column (0.3.0) or external text.
@@ -259,6 +286,81 @@ pub struct Build {
     pub reference: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
+}
+
+/// Named shared defaults (0.3.0): objects of `applies_to` that name this profile inherit
+/// `values` for every field they do not set. Expanded when a document is read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+    pub applies_to: ProfileTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub values: Map<String, Value>,
+}
+
+/// The collection a profile applies to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProfileTarget {
+    Entities,
+    Sources,
+    Relationships,
+    Features,
+    FeatureSets,
+    Consumers,
+    Deployments,
+    TrainingSets,
+}
+
+impl ProfileTarget {
+    pub const ALL: [(&'static str, ProfileTarget); 8] = [
+        ("entities", ProfileTarget::Entities),
+        ("sources", ProfileTarget::Sources),
+        ("relationships", ProfileTarget::Relationships),
+        ("features", ProfileTarget::Features),
+        ("feature_sets", ProfileTarget::FeatureSets),
+        ("consumers", ProfileTarget::Consumers),
+        ("deployments", ProfileTarget::Deployments),
+        ("training_sets", ProfileTarget::TrainingSets),
+    ];
+    pub fn collection(self) -> &'static str {
+        Self::ALL.iter().find(|(_, t)| *t == self).map(|(c, _)| *c).unwrap_or("")
+    }
+}
+
+/// Where an object is in its life (0.3.0). Metadata: never changes meaning or identity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Lifecycle {
+    pub status: LifecycleStatus,
+    /// The object to use instead (same kind).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<VersionRef>,
+    /// When the status took effect (UTC).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LifecycleStatus {
+    /// In use.
+    Active,
+    /// Still works; users get a warning pointing at the replacement.
+    Deprecated,
+    /// Must not be used: any reference is an error.
+    Retired,
+}
+
+/// An object id and exact version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VersionRef {
+    pub id: String,
+    pub version: String,
 }
 
 /// How sure an importer is about what it recovered (0.3.0).
@@ -311,6 +413,9 @@ pub struct SourceLineage {
 #[serde(deny_unknown_fields)]
 pub struct Source {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -363,6 +468,9 @@ pub struct Population {
 #[serde(deny_unknown_fields)]
 pub struct Entity {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -429,6 +537,9 @@ pub enum Unmatched {
 #[serde(deny_unknown_fields)]
 pub struct Relationship {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -892,6 +1003,9 @@ pub struct FeatureAcceptance {
 #[serde(deny_unknown_fields)]
 pub struct Feature {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -907,6 +1021,10 @@ pub struct Feature {
     pub quality: FeatureQuality,
     pub history: History,
     pub acceptance: FeatureAcceptance,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Lifecycle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -923,6 +1041,9 @@ impl Feature {
 #[serde(deny_unknown_fields)]
 pub struct FeatureSet {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -930,6 +1051,10 @@ pub struct FeatureSet {
     pub entity: String,
     pub features: Vec<NamedFeatureRef>,
     pub publication: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Lifecycle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1013,6 +1138,9 @@ pub enum MissingValuePolicy {
 #[serde(deny_unknown_fields)]
 pub struct Consumer {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -1317,6 +1445,9 @@ pub struct Portability {
 #[serde(deny_unknown_fields)]
 pub struct Deployment {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -1478,6 +1609,9 @@ pub struct Project {
     pub training_sets: Vec<TrainingSet>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub draft_features: Vec<DraftFeature>,
+    /// Named shared defaults (0.3.0); see `crate::profiles`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub profiles: std::collections::BTreeMap<String, Profile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extensions: Extensions,
 }
@@ -1583,6 +1717,9 @@ pub struct Spine {
 #[serde(deny_unknown_fields)]
 pub struct TrainingSet {
     pub id: String,
+    /// Profile this object inherits fields from (0.3.0); expanded on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub version: String,
     pub name: String,
     pub description: String,
@@ -1590,6 +1727,10 @@ pub struct TrainingSet {
     pub entity: String,
     pub spine: Spine,
     pub features: Vec<FeatureRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Lifecycle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported_from: Option<ImportedFrom>,
     #[serde(skip_serializing_if = "Option::is_none")]
