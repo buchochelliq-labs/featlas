@@ -369,6 +369,27 @@ fn explain_shows_lineage_through_a_persisted_join_back_to_the_original_sources()
 }
 
 #[test]
+fn explain_shows_an_offset_window_as_the_shifted_interval() {
+    // A zero offset keeps the familiar wording.
+    let (code, out) = run(&["explain", &example("01_fault_count.yaml"), "--feature", "device.fault_count_7d"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("event window: [as_of − 604800s, as_of) (publication delay"), "{out}");
+    // A nonzero offset shows the window ending before as_of.
+    let src = root().join("examples/persisted_join/customer_orders.yaml");
+    let mut p = featlas_core::load::load_path(&src).unwrap().0.unwrap().project;
+    let f = p.features.iter_mut().find(|f| f.id == "customer.order_amount_7d").unwrap();
+    f.time.window.offset_seconds = 86_400;
+    f.history.required_seconds += 86_400;
+    let path = std::env::temp_dir().join(format!("featlas-explain-offset-{}.yaml", std::process::id()));
+    std::fs::write(&path, featlas_core::emit::to_yaml(&p)).unwrap();
+    let (code, out) = run(&["explain", &path.to_string_lossy(), "--feature", "customer.order_amount_7d"]);
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("event window: [as_of − 86400s − 604800s, as_of − 86400s) (offset 86400s"), "{out}");
+    assert!(!out.contains("[as_of − 604800s, as_of)"), "{out}");
+}
+
+#[test]
 fn upgrade_writes_a_0_3_0_document_that_validates() {
     let out_path = std::env::temp_dir().join(format!("featlas-upgrade-{}.yaml", std::process::id()));
     let out = out_path.to_string_lossy().to_string();
