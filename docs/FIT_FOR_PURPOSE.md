@@ -183,8 +183,7 @@ tests still pass.
 
 ## Spec refinement ("for everyone's sanity")
 
-A review of the 0.3.0 spec listed 13 improvements. Done (all optional, additive). PR #10 was merged
-before these commits reached it, so they are carried on the follow-up branch with offset windows:
+A review of the 0.3.0 spec listed 13 improvements. Done (all optional, additive; landed in PR #11):
 
 | Item | What changed | Tests |
 | --- | --- | --- |
@@ -193,7 +192,7 @@ before these commits reached it, so they are carried on the follow-up branch wit
 | Profiles | Named shared defaults (`profiles`, `profile`) for any collection; expanded on read, compacted on write; identities unchanged (FEA-PROF-001). On the example, sources and features shrink about 30% (lists such as columns and inputs stay per object). | `profiles.rs` |
 | Primer | `spec/fe-atlas-0.3.0/PRIMER.md`: a non-normative, plain-language tour with excerpts from the example. | link check in `spec_bundle.rs` |
 
-Also done, on the next branch (after PR #10): **offset windows**, `window.offset_seconds`
+Also done, on the offset-windows branch: **offset windows**, `window.offset_seconds`
 (spec 14.7). The local evaluator computes them, history must cover lookback plus offset, and
 the Databricks adapter refuses them at planning (`core.window_offset` unsupported) until they
 are lowered and run live. Tests: `core/tests/offset_windows.rs` (a sum shifted back one day,
