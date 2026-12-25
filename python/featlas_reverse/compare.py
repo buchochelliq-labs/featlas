@@ -23,8 +23,31 @@ from .parity import mapping_from_project, parity_sql
 _INSTANT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z")
 
 
-def _view(name: str) -> re.Pattern:
-    return re.compile(rf"(?<![\w`]){re.escape(name)}(?!\w)")
+# Text, comments and quoted names, which stay as they are, or a parameter (not a ``::`` cast).
+_SKIP_OR_PARAMETER = r"'(?:[^'\\]|\\.)*'|--[^\n]*|/\*.*?\*/|`[^`]*`|(?<![:\w]):(?P<parameter>[A-Za-z_]\w*)"
+
+
+def _fill(sql: str, parameters: dict[str, str], views: dict[str, str], tables: dict[str, str]) -> str:
+    """Put values in for parameters, and other names or a ``SELECT`` in for views and tables, in one
+    pass that leaves text and comments alone."""
+    parts = [rf"FROM (?P<table>{'|'.join(map(re.escape, tables))})(?!\.)"] if tables else []
+    parts.append(_SKIP_OR_PARAMETER)
+    if views:
+        parts.append(rf"(?<!\w)(?P<view>{'|'.join(map(re.escape, sorted(views, key=len, reverse=True)))})(?!\w)")
+
+    def put(m: re.Match) -> str:
+        found = m.groupdict()
+        if found.get("table"):
+            return f"FROM (\n{tables[found['table']]}\n)"
+        if found.get("view"):
+            return views[found["view"]]
+        if found["parameter"]:
+            if found["parameter"] not in parameters:
+                raise ValueError(f"The generated SQL needs {found['parameter']}, which one query cannot supply")
+            return parameters[found["parameter"]]
+        return m.group()
+
+    return re.sub("|".join(parts), put, sql, flags=re.DOTALL)
 
 
 def comparison_sql(project: dict, legacy_table: str, legacy_as_of_column: str, keys: list[str], as_of: str, deployment: str | None = None) -> dict:
@@ -36,7 +59,7 @@ def comparison_sql(project: dict, legacy_table: str, legacy_as_of_column: str, k
 
     dep = project["deployments"][0]["id"] if deployment is None else deployment
     generated = featlas.Project(to_yaml(project)).generate(dep)
-    at = f"TIMESTAMP '{as_of}'"
+    parameters = {"as_of": f"TIMESTAMP '{as_of}'", "publication_sequence": "NULL", "publication_id": "NULL", "materialization_id": "NULL"}
     # A table the spec builds from a join isn't there yet: read its SELECT instead.
     unbuilt = {}
     joins = json.loads(generated["files"].get("databricks/persisted_joins.json", '{"joins": []}'))["joins"]
@@ -45,7 +68,7 @@ def comparison_sql(project: dict, legacy_table: str, legacy_as_of_column: str, k
         if not j.get("file"):
             raise ValueError(f"No SQL for the joined table {j['source']}: {'; '.join(j['reasons'])}")
         loc = bindings[j["source"]]
-        unbuilt[".".join(f"`{x}`" for x in [*loc["namespace"], loc["name"]])] = generated["files"][j["file"]].strip().rstrip(";")
+        unbuilt[".".join(f"`{x}`" for x in [*loc["namespace"], loc["name"]])] = _fill(generated["files"][j["file"]].strip().rstrip(";"), parameters, {}, {})
 
     ctes: dict[str, str] = {}
     snapshots: dict[str, str] = {}
@@ -55,17 +78,7 @@ def comparison_sql(project: dict, legacy_table: str, legacy_as_of_column: str, k
         # Two feature sets may name a view alike and define it differently.
         own = {s["view"]: s["view"] if len(artifacts) == 1 else f"s{n}_{s['view']}" for s in steps}
         for s in steps:
-            sql = s["sql"].strip().rstrip(";")
-            for view, name in own.items():
-                sql = _view(view).sub(name, sql)
-            for table, select in unbuilt.items():
-                sql = sql.replace(f"FROM {table}", f"FROM (\n{select}\n)")
-            sql = re.sub(r":as_of\b", at, sql)
-            sql = re.sub(r":(publication_sequence|publication_id|materialization_id)\b", "NULL", sql)
-            left = re.search(r"(?<![:\w]):[a-z_]\w*", re.sub(r"'[^']*'|`[^`]*`|--[^\n]*", "", sql))
-            if left:
-                raise ValueError(f"The generated SQL needs {left.group()[1:]}, which one query cannot supply")
-            ctes[own[s["view"]]] = sql
+            ctes[own[s["view"]]] = _fill(s["sql"].strip().rstrip(";"), parameters, own, unbuilt)
         snapshots[art["output_table"].replace("`", "")] = own[art["snapshot"]["view"]]
 
     mapping = {c: {"table": snapshots[m["table"]], "column": m["column"]} for c, m in mapping_from_project(project, dep).items()}

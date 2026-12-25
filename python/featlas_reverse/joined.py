@@ -121,7 +121,11 @@ def persist_joins(project: dict, table: str | None = None, id: str | None = None
                 lineage.append({**x, "source": sid, "column": names[(x["source"], x["column"])], "roles": roles})
         f["lineage"]["sources"] = lineage
 
+    # A feature built on a moved one reads the joined table through it, so its cases need that too.
     moved_ids = {f["id"] for f in joining}
+    while more := {f["id"] for f in p["features"] if f["id"] not in moved_ids and any(d["feature"] in moved_ids for d in f["dependencies"])}:
+        moved_ids |= more
+    dropped = 0
     for suite in p["acceptance_suites"]:
         kept = []
         for case in suite["cases"]:
@@ -132,7 +136,7 @@ def persist_joins(project: dict, table: str | None = None, id: str | None = None
                 status = next(s for s in case["context"]["source_status"] if s["source"] == fact["id"])
                 case["context"]["source_status"].append({**status, "source": sid})
             kept.append(case)
-        dropped = len(suite["cases"]) - len(kept)
+        dropped += len(suite["cases"]) - len(kept)
         suite["cases"] = kept
     out = {"project": p, "table": None, "columns": {name: {"source": s, "column": c} for (s, c), name in names.items()}, "assumptions": []}
     for d in p["deployments"]:
