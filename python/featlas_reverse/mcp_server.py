@@ -14,13 +14,12 @@ import sys
 import traceback
 from typing import Any, Callable
 
-import yaml
 
 import featlas
 
 from . import describe
 from .analyze import analyze_sql
-from .compare import t_comparison
+from .compare import load_document, t_comparison
 from .draft import draft_spec, to_yaml
 from .parity import mapping_from_project, parity_sql
 from .split import analyze_split, apply_split
@@ -30,7 +29,7 @@ SERVER = {"name": "featlas-reverse", "version": "0.1.0"}
 
 
 def _project_dict(document: str) -> dict:
-    return yaml.safe_load(document)
+    return load_document(document)
 
 
 def _validation(doc: str, fmt: str = "yaml") -> dict:

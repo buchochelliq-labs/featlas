@@ -78,5 +78,13 @@ def comparison_sql(project: dict, legacy_table: str, legacy_as_of_column: str, k
     return {"sql": sql, "columns": list(mapping)}
 
 
+def load_document(text: str) -> dict:
+    """A spec as YAML or JSON. JSON is read as JSON: YAML would take a number such as 1e-9 for text."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return yaml.safe_load(text)
+
+
 def t_comparison(a: dict) -> dict:
-    return comparison_sql(yaml.safe_load(a["document"]), a["legacy_table"], a["legacy_as_of_column"], a["keys"], a["as_of"], a.get("deployment"))
+    return comparison_sql(load_document(a["document"]), a["legacy_table"], a["legacy_as_of_column"], a["keys"], a["as_of"], a.get("deployment"))

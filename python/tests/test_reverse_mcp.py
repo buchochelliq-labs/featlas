@@ -51,6 +51,11 @@ def test_agent_workflow_over_mcp():
         assert d["report"]["mapping"]["return_rate_30d"]["feature"] == "customer.return_rate_30d"
         as_json = c.tool("reverse_draft_spec", target_table=load("customer_wide"), sql=sql, sources=[load("orders"), load("customers")], format="json")
         assert as_json["project"]["feature_sets"][0]["id"] == "customer_wide" and "project_yaml" not in as_json
+        # What comes back as JSON goes in again: numbers such as 1e-9 stay numbers.
+        doc = json.dumps(json.loads(json.dumps(as_json["project"]).replace("1e-09", "1e-9"))).replace("1e-09", "1e-9")
+        assert "1e-9" in doc
+        again = c.tool("split_apply", document=doc, feature_set="customer_wide", assignment={m["id"]: "all" for m in as_json["project"]["feature_sets"][0]["features"]})
+        assert again["validation"]["passed"]
         s = c.tool("split_analyze", document=d["project_yaml"], feature_set="customer_wide", legacy_table=load("customer_wide"))
         assert s["recommended"] == "tag:domain"
         best = next(x for x in s["strategies"] if x["strategy"] == s["recommended"])
