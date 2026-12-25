@@ -62,6 +62,13 @@ GROUP BY <entity keys>
   with the advice to scope it by tenant or declare the entity single-tenant
   (`decisions.entity.tenant_key = null`). Chains (dimension joined to dimension), other `ON`
   predicates and FULL/RIGHT joins are unsupported.
+* **Joins as one table.** Feature Views read one table, so a feature that joins can't become one.
+  With `decisions.joins = {"as": "table"}` the joined rows are drafted as a table of their own (a
+  source with `persisted_join`, named `<fact>_joined`, or `decisions.joins.table`) and the
+  features that joined read it (`joined.py`). The values are the same, except that the joined
+  tables are read as they are when that table is built, as the legacy job read them; the report
+  says so. Characterization cases of those features are left out, since the core doesn't run the
+  join; [`comparison_sql`](regenerate.md#compare-a-draft-before-building-anything) checks them.
 * Derived outputs that combine other outputs (`a / b`, `a / NULLIF(b, 0)`, `COALESCE(...)`)
   become expression features with dependencies; a derived feature's window is the widest of its
   inputs'. A derived output over an output that could not be translated is reported too.
@@ -139,6 +146,7 @@ Answers go in `decisions` (a JSON object, `--decisions` on the CLI). The keys th
 | `sources[<fully qualified table>].available_time` / `.primary_key` | `{"sources": {"main.sales.orders": {"available_time": "ingested_at"}}}` |
 | `project.id`, `project.owner`, `entity.id`, `entity.tenant_key`, `feature_set.id`, `target.table`, `deployment.id`, `deployment.environment`, `earliest_as_of` | nested objects following the dotted key, e.g. `{"entity": {"tenant_key": null}}` |
 | `samples` | characterization samples ([next page](characterization.md)) |
+| `joins.as`, `joins.table`, `joins.id` | `{"joins": {"as": "table"}}`: one persisted joined table (default `relationships`: joins inside each feature) |
 | `structural_as_of` | `as_of` of the structural cases (default `2026-06-01T00:00:00Z`) |
 
 `missingness.empty` is derived from the SQL and is not a decision key: review the

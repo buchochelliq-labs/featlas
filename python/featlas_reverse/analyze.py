@@ -90,8 +90,11 @@ def _alias_name(t: exp.Table) -> str:
     return t.alias_or_name
 
 
-def _table_name(t: exp.Table) -> str:
-    return ".".join(p for p in (t.catalog, t.db, t.name) if p)
+def _table_name(t: exp.Table, schema: str | None = None) -> str:
+    """The name as written, completed from ``schema`` (``catalog.schema``) where parts are left out."""
+    written = [p for p in (t.catalog, t.db, t.name) if p]
+    home = schema.split(".") if schema else []
+    return ".".join([*home[: max(0, len(home) + 1 - len(written))], *written])
 
 
 def _col(c: exp.Column, default_alias: str) -> tuple[str, str]:
@@ -576,7 +579,7 @@ def _valid_time_bound(c: exp.Expression, fact: str, dim: str):
     return None
 
 
-def analyze_sql(sql: str, dialect: str = "databricks") -> Analysis:
+def analyze_sql(sql: str, dialect: str = "databricks", schema: str | None = None) -> Analysis:
     tree = sqlglot.parse_one(sql, read=dialect)
     unsupported: list[dict] = []
     tree = _inline_ctes(tree, dialect, unsupported)
@@ -588,14 +591,14 @@ def analyze_sql(sql: str, dialect: str = "databricks") -> Analysis:
         raise ValueError("FROM must name a table (subqueries are not analyzed; inline them)")
     fact_t = frm.this
     fact = _alias_name(fact_t)
-    tables = {fact: _table_name(fact_t)}
+    tables = {fact: _table_name(fact_t, schema)}
     joins = []
     for j in select.args.get("joins") or []:
         if not isinstance(j.this, exp.Table):
             unsupported.append({"construct": "JOIN subquery", "sql": j.sql(dialect=dialect)[:400]})
             continue
         a = _alias_name(j.this)
-        tables[a] = _table_name(j.this)
+        tables[a] = _table_name(j.this, schema)
         pairs = []
         valid: dict = {}
         ok = True

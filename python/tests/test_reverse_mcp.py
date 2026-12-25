@@ -43,12 +43,19 @@ def test_agent_workflow_over_mcp():
         init = c.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}})
         assert init["result"]["serverInfo"]["name"] == "featlas-reverse"
         tools = {t["name"] for t in c.call("tools/list")["result"]["tools"]}
-        assert tools == {"reverse_analyze_sql", "reverse_draft_spec", "spec_validate", "spec_generate", "split_analyze", "split_apply", "parity_sql"}
+        assert tools == {"reverse_analyze_sql", "reverse_draft_spec", "spec_validate", "spec_generate", "split_analyze", "split_apply", "parity_sql", "comparison_sql"}
         load = lambda n: json.loads((EX / f"{n}.table.json").read_text())  # noqa: E731
         sql = (EX / "customer_wide_features.sql").read_text()
         d = c.tool("reverse_draft_spec", target_table=load("customer_wide"), sql=sql, sources=[load("orders"), load("customers")])
         assert d["validation"]["passed"] and d["validation"]["fixtures"]["failed"] == 0
         assert d["report"]["mapping"]["return_rate_30d"]["feature"] == "customer.return_rate_30d"
+        as_json = c.tool("reverse_draft_spec", target_table=load("customer_wide"), sql=sql, sources=[load("orders"), load("customers")], format="json")
+        assert as_json["project"]["feature_sets"][0]["id"] == "customer_wide" and "project_yaml" not in as_json
+        # What comes back as JSON goes in again: numbers such as 1e-9 stay numbers.
+        doc = json.dumps(json.loads(json.dumps(as_json["project"]).replace("1e-09", "1e-9"))).replace("1e-09", "1e-9")
+        assert "1e-9" in doc
+        again = c.tool("split_apply", document=doc, feature_set="customer_wide", assignment={m["id"]: "all" for m in as_json["project"]["feature_sets"][0]["features"]})
+        assert again["validation"]["passed"]
         s = c.tool("split_analyze", document=d["project_yaml"], feature_set="customer_wide", legacy_table=load("customer_wide"))
         assert s["recommended"] == "tag:domain"
         best = next(x for x in s["strategies"] if x["strategy"] == s["recommended"])
@@ -56,6 +63,8 @@ def test_agent_workflow_over_mcp():
         assert a["validation"]["passed"] and len(a["groups"]) == 6
         par = c.tool("parity_sql", document=a["project_yaml"], legacy_table="main.features.customer_wide", legacy_as_of_column="feature_ts", keys=["tenant_id", "customer_id"], as_of="2026-06-01T00:00:00Z")
         assert "missing_in_new" in par["sql"] and "mismatched_return_rate_30d" in par["sql"]
+        cmp = c.tool("comparison_sql", document=a["project_yaml"], legacy_table="main.features.customer_wide", legacy_as_of_column="feature_ts", keys=["tenant_id", "customer_id"], as_of="2026-06-01T00:00:00Z")
+        assert "mismatched_return_rate_30d" in cmp["sql"] and "customer_wide_featlas" not in cmp["sql"], "reads nothing that would have to be built first"
         g = c.tool("spec_generate", document=a["project_yaml"], deployment="customer_wide_databricks", include_files=False)
         assert any("customer_wide_revenue" in f for f in g["files"])
         # Ready exactly when every check is supported with live evidence (adapter lock state).

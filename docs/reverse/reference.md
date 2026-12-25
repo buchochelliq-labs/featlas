@@ -39,6 +39,7 @@ annotated `readOnlyHint: true`, `openWorldHint: false`. Unknown or missing argum
 | `split_analyze` | `document`, `feature_set` (`legacy_table`, `max_groups`, `min_size`) | Strategies and metrics |
 | `split_apply` | `document`, `feature_set`, `assignment` (`tables`, `colocate_dependencies`) | `project_yaml`, `groups`, `mapping`, `compatibility_view_sql`, `validation` |
 | `parity_sql` | `legacy_table`, `legacy_as_of_column`, `keys`, `as_of` (`document`, `deployment`, `mapping`, `tolerances`) | `sql`, `mapping` |
+| `comparison_sql` | `document`, `legacy_table`, `legacy_as_of_column`, `keys`, `as_of` (`deployment`) | `sql`, `columns`: the draft compared with the legacy table, nothing built |
 
 The repository's `.mcp.json` registers two servers for agents working in the checkout:
 `featlas-reverse` (`python -m featlas_reverse.mcp_server`) and `featlas`
@@ -60,6 +61,8 @@ The repository's `.mcp.json` registers two servers for agents working in the che
 | `featlas_reverse.characterize` | `legacy_sample(spark, analysis, views, as_of, param="as_of")`, `eligibility_sql(analysis)` |
 | `featlas_reverse.split` | `feature_profile(...)`, `analyze_split(project, feature_set, legacy=None, max_groups=6, min_size=2)`, `apply_split(project, feature_set, assignment, tables=None, colocate_dependencies=False)` |
 | `featlas_reverse.parity` | `parity_sql(legacy_table, legacy_as_of_column, keys, mapping, as_of_literal, tolerances=None, new_as_of_column="feature_as_of")`, `mapping_from_project(project, deployment=None)` |
+| `featlas_reverse.joined` | `persist_joins(project, table=None)` |
+| `featlas_reverse.compare` | `comparison_sql(project, legacy_table, legacy_as_of_column, keys, as_of, deployment=None)` |
 
 ## Agent skills (`.claude/skills/`)
 

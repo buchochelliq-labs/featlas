@@ -399,3 +399,147 @@ def test_draft_with_joins_becomes_relationships_and_reproduces_legacy(spark, inp
     for key, lrow in by_key.items():
         for col in feats:
             assert snap[key][col] == lrow[col], (key, col, snap[key][col], lrow[col])
+
+
+def _compare(spark, project, legacy, legacy_table, views):
+    """Run the comparison query, with each real table name replaced by the test's view of it."""
+    from featlas_reverse.compare import comparison_sql
+
+    rows = [{k: (datetime.fromisoformat(v.replace("Z", "+00:00")).replace(tzinfo=None) if k == "feature_ts" else v) for k, v in r.items() if not k.startswith("fl_state_")} for r in legacy]
+    spark.createDataFrame(rows).createOrReplaceTempView("cmp_legacy")
+    out = comparison_sql(project, legacy_table, "feature_ts", ["tenant_id", "customer_id"], AS_OF)
+    assert not {w for w in ("CREATE", "MERGE", "INSERT", "UPDATE", "DELETE", "SET") if f"\n{w} " in out["sql"]}
+    sql = out["sql"]
+    for table, view in {**views, legacy_table: "cmp_legacy"}.items():
+        sql = sql.replace(".".join(f"`{x}`" for x in table.split(".")), view)
+    [row] = spark.sql(sql).collect()
+    row = row.asDict()
+    assert {c for c in row if c.startswith("mismatched_")} == {f"mismatched_{c}" for c in out["columns"]}
+    return row
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_one_query_compares_the_legacy_table_with_a_draft_before_anything_is_built(spark, inputs, split):
+    out, legacy = _draft(spark, inputs, ORDERS)
+    descs = inputs[2]
+    views = _register(spark, descs, ORDERS, CUSTOMERS)
+    project = out["project"]
+    if split:
+        project = apply_split(project, "customer_wide", analyze_split(project, "customer_wide", descs["customer_wide"])["strategies"][0]["assignment"])["project"]
+    good = _compare(spark, project, legacy, "main.features.customer_wide", views)
+    assert good["rows_compared"] == 3
+    assert not {k: v for k, v in good.items() if k != "rows_compared" and v}, good
+    # A wrong value, and a customer the old table never had.
+    wrong = [dict(r) for r in legacy if r["customer_id"] != "c2"]
+    wrong[0]["orders_30d"] += 1
+    bad = _compare(spark, project, wrong, "main.features.customer_wide", views)
+    assert {k: v for k, v in bad.items() if k in ("mismatched_orders_30d", "missing_in_legacy", "missing_in_new") or v and k.startswith("mismatched_")} == {"mismatched_orders_30d": 1, "missing_in_legacy": 1, "missing_in_new": 0}
+
+
+def test_joins_drafted_as_one_table_reproduce_legacy_outputs(spark, inputs):
+    """decisions.joins.as = table: features read one persisted table, as Feature Views need."""
+    _, _, descs = inputs
+    analysis = analyze_sql(JOIN_SQL)
+    views = _register(spark, descs, ORDERS, CUSTOMERS)
+    for name, desc, rows in (("legacy_channels", CHANNELS_DESC, CHANNELS), ("legacy_policy", POLICY_DESC, POLICY)):
+        register_source(spark, name, {"columns": [{"physical": c["name"], "logical": c["name"], "type": {"string": "STRING", "timestamp": "TIMESTAMP", "double": "DOUBLE"}[c["type"]]} for c in desc["columns"]]}, rows)
+    views.update({"main.sales.channels": "legacy_channels", "main.sales.tenant_policy": "legacy_policy"})
+    legacy = legacy_sample(spark, analysis, views, AS_OF)
+    target = {"table": "main.features.customer_joined", "columns": [{"name": n, "type": t} for n, t in (
+        ("tenant_id", "string"), ("customer_id", "string"), ("feature_ts", "timestamp"), ("orders_30d", "bigint"),
+        ("online_orders_30d", "bigint"), ("weighted_spend_30d", "double"), ("last_channel_group", "string"))]}
+    sources = {d["table"]: d for d in (descs["orders"], descs["customers"], CHANNELS_DESC, POLICY_DESC)}
+    out = draft_spec(target, analysis, sources, {"entity": {"tenant_key": None}, "joins": {"as": "table"}})
+    p = out["project"]
+    v = featlas.validate(to_yaml(p))
+    assert v["passed"], [(d["path"], d["message"]) for d in v["report"]["diagnostics"] if d["severity"] == "error"]
+    assert featlas.Project(to_yaml(p)).run_fixtures()["summary"]["failed"] == 0
+    [joined] = [s for s in p["sources"] if s.get("persisted_join")]
+    assert joined["persisted_join"] == {"base": "orders", "relationships": ["orders_to_channels", "orders_to_tenant_policy"]}
+    assert {c["name"] for c in joined["columns"]} >= {"channel_group", "multiplier", "amount_cents"}
+    assert next(c for c in joined["columns"] if c["name"] == "channel_group")["nullable"], "a LEFT JOIN can leave it empty"
+    for f in p["features"]:
+        assert not f["transform"]["joins"] and [i["source"] for i in f["inputs"]] == ["orders_joined"]
+        assert {x["source"] for x in f["lineage"]["sources"]} == {"orders_joined", "customers"}
+    assert any(a["decision"] == "joins.as" and "main.features.orders_joined" in a["why"] for a in out["report"]["assumptions"])
+    row = _compare(spark, p, legacy, "main.features.customer_joined", views)
+    assert row["rows_compared"] == 3 and not {k: x for k, x in row.items() if k != "rows_compared" and x}, row
+
+
+def test_a_joined_column_named_like_one_of_the_base_table_gets_a_name_of_its_own():
+    sql = """SELECT o.customer_id, :as_of AS feature_ts, COUNT(*) FILTER (WHERE c.status = 'open') AS a, COUNT(*) FILTER (WHERE o.status = 'open') AS b
+      FROM m.s.orders o LEFT JOIN m.s.cards c ON c.card_id = o.card_id
+      WHERE o.at >= :as_of - INTERVAL 1 DAY AND o.at < :as_of GROUP BY o.customer_id"""
+    d = lambda t, pk, *cols: {"table": t, "primary_key": [pk], "columns": [{"name": c, "type": "timestamp" if c.endswith("at") else "bigint" if len(c) == 1 else "string", "nullable": c == "status"} for c in cols]}  # noqa: E731
+    out = draft_spec(d("m.f.wide", "customer_id", "customer_id", "a", "b"), analyze_sql(sql), {x["table"]: x for x in (
+        d("m.s.orders", "order_id", "order_id", "customer_id", "card_id", "status", "at"), d("m.s.cards", "card_id", "card_id", "status", "updated_at"),
+        d("m.s.customers", "customer_id", "customer_id", "created_at"))}, {"joins": {"as": "table"}})
+    assert out["project"], out["report"]["questions"]
+    f = {x["id"].split(".")[1]: x["transform"]["filter"]["args"][0] for x in out["project"]["features"]}
+    assert (f["a"]["input"], f["a"]["column"], f["b"]["column"]) == ("orders_joined", "cards_status", "status")
+    v = featlas.validate(to_yaml(out["project"]))
+    assert v["passed"], [(d["path"], d["message"]) for d in v["report"]["diagnostics"] if d["severity"] == "error"]
+
+
+def _small(sql, *columns, **decisions):
+    d = lambda t, pk, *cols: {"table": t, "primary_key": [pk], "columns": [{"name": c, "type": "timestamp" if c.endswith("at") else "double" if c == "r" else "bigint" if len(c) == 1 else "string", "nullable": c == "status"} for c in cols]}  # noqa: E731
+    out = draft_spec(d("m.f.wide", "customer_id", "customer_id", *columns), analyze_sql(sql), {x["table"]: x for x in (
+        d("m.s.orders", "order_id", "order_id", "customer_id", "card_id", "status", "at"), d("m.s.cards", "card_id", "card_id", "status", "updated_at"),
+        d("m.s.customers", "customer_id", "customer_id", "created_at"))}, decisions)
+    assert out["project"], out["report"]["questions"]
+    return out
+
+
+def test_cases_of_a_feature_built_on_one_that_joins_follow_it_to_the_joined_table():
+    row = {"order_id": "o1", "customer_id": "c1", "card_id": "k1", "status": "open", "at": "2026-05-31T12:00:00Z"}
+    sample = {"as_of": AS_OF, "legacy_rows": [{"customer_id": "c1", "a": 1, "b": 1, "r": 1.0, **{f"fl_state_{c}": "ok" for c in "abr"}}], "source_rows": {
+        "orders": [row], "cards": [{"card_id": "k1", "status": "open", "updated_at": "2026-01-01T00:00:00Z"}], "customers": [{"customer_id": "c1", "created_at": "2026-01-01T00:00:00Z"}]}}
+    out = _small("""SELECT o.customer_id, :as_of AS feature_ts, COUNT(*) FILTER (WHERE c.status = 'open') AS a, COUNT(*) AS b,
+        a / NULLIF(b, 0) AS r
+      FROM m.s.orders o LEFT JOIN m.s.cards c ON c.card_id = o.card_id
+      WHERE o.at >= :as_of - INTERVAL 1 DAY AND o.at < :as_of GROUP BY o.customer_id""", "a", "b", "r", joins={"as": "table"}, samples=[sample])
+    r = next(f for f in out["project"]["features"] if f["id"].endswith(".r"))
+    assert {d["feature"].split(".")[1] for d in r["dependencies"]} == {"a", "b"}
+    ran = featlas.Project(to_yaml(out["project"])).run_fixtures()
+    assert ran["summary"]["failed"] == 0, ran
+    cases = [c["id"] for s in out["project"]["acceptance_suites"] for c in s["cases"]]
+    # The samples' rows are from before the join: only "b", which reads no joined table, can use them.
+    assert cases == ["a_empty_population", "b_empty_population", "r_empty_population", "b_characterization_0"]
+    assert any(a["decision"] == "samples" for a in out["report"]["assumptions"])
+
+
+def test_the_comparison_leaves_text_in_the_definitions_as_it_is(spark):
+    from featlas_reverse.compare import comparison_sql
+
+    texts = [":as_of", ":publication_id", "it's :as_of", "-- :as_of", ":other"]
+    columns = "abcde"
+    quoted = [t.replace("'", "\\'") for t in texts]
+    p = _small("SELECT o.customer_id, :as_of AS feature_ts, " + ", ".join(f"COUNT(*) FILTER (WHERE o.status = '{t}') AS {c}" for c, t in zip(columns, quoted))
+               + " FROM m.s.orders o WHERE o.at >= :as_of - INTERVAL 1 DAY AND o.at < :as_of GROUP BY o.customer_id", *columns)["project"]
+    at = datetime(2026, 5, 31, 12)
+    spark.createDataFrame([(f"o{i}", "c1", "k", t, at) for i, t in enumerate(texts)], "order_id string, customer_id string, card_id string, status string, at timestamp").createOrReplaceTempView("txt_orders")
+    spark.createDataFrame([("c1", datetime(2026, 1, 1))], "customer_id string, created_at timestamp").createOrReplaceTempView("txt_customers")
+    spark.createDataFrame([("c1", datetime(2026, 6, 1), *[1] * 5)], "customer_id string, feature_ts timestamp, a bigint, b bigint, c bigint, d bigint, e bigint").createOrReplaceTempView("txt_wide")
+    sql = comparison_sql(p, "m.f.wide", "feature_ts", ["customer_id"], AS_OF)["sql"]
+    for table, view in {"m.s.orders": "txt_orders", "m.s.customers": "txt_customers", "m.f.wide": "txt_wide"}.items():
+        sql = sql.replace(".".join(f"`{x}`" for x in table.split(".")), view)
+    [row] = spark.sql(sql).collect()
+    row = row.asDict()
+    assert row.pop("rows_compared") == 1 and {f"mismatched_{c}" for c in columns} <= set(row)
+    assert not any(row.values()), row
+
+
+def test_partial_table_names_are_completed_and_nullable_keys_assumed_filled():
+    """As catalogs have it: the SQL names tables from its own schema, and keys are left nullable."""
+    a = analyze_sql("""SELECT o.customer_id, COUNT(*) AS n FROM orders o JOIN crm.cards c ON c.card_id = o.card_id
+      WHERE o.at >= :as_of - INTERVAL 1 DAY AND o.at < :as_of GROUP BY o.customer_id""", schema="m.s")
+    assert list(a.tables.values()) == ["m.s.orders", "m.crm.cards"]
+    assert analyze_sql("SELECT customer_id, COUNT(*) AS n FROM x.y.z GROUP BY customer_id", schema="m.s").tables == {"z": "x.y.z"}
+    desc = lambda t, pk, *cols: {"table": t, "primary_key": [pk], "columns": [{"name": c, "type": "timestamp" if c.endswith("at") else "bigint" if c == "n" else "string"} for c in cols]}  # noqa: E731
+    out = draft_spec(desc("m.s.wide", "customer_id", "customer_id", "n"),
+                     analyze_sql("SELECT customer_id, COUNT(*) AS n FROM orders WHERE at >= :as_of - INTERVAL 1 DAY AND at < :as_of GROUP BY customer_id", schema="m.s"),
+                     {x["table"]: x for x in (desc("m.s.orders", "order_id", "order_id", "customer_id", "at"), desc("m.s.customers", "customer_id", "customer_id", "created_at"))})
+    v = featlas.validate(to_yaml(out["project"]))
+    assert v["passed"], [(x["path"], x["message"]) for x in v["report"]["diagnostics"] if x["severity"] == "error"]
+    assert {x["decision"]: x["value"] for x in out["report"]["assumptions"] if x["decision"].endswith("never_null")} == {
+        "sources.m.s.orders.never_null": "order_id, at", "sources.m.s.customers.never_null": "customer_id, created_at"}

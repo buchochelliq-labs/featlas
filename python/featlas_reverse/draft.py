@@ -66,10 +66,15 @@ def _decide(decisions: dict, path: str, default: Any, why: str, report: Report) 
     return cur
 
 
-def _source(sid: str, desc: dict, used: set[str], event_time: str, available: str, pk: list[str], earliest: str, owner: str) -> dict:
+def _source(sid: str, desc: dict, used: set[str], event_time: str, available: str, pk: list[str], earliest: str, owner: str, r: Report) -> dict:
     """The spec source for a table (drafted by the Rust core: ``featlas_core::drafter::source``)."""
     from featlas import _native
 
+    # Catalogs often leave a key or a time column nullable though it never is empty; the spec can't.
+    loose = [c["name"] for c in desc["columns"] if c["name"] in {*pk, event_time, available} and c["nullable"]]
+    if loose:
+        r.assume(f"sources.{desc['table']}.never_null", ", ".join(loose), "The catalog allows it to be empty, but a row without it can't be placed; runs refuse such rows")
+        desc = {**desc, "columns": [{**c, "nullable": c["nullable"] and c["name"] not in loose} for c in desc["columns"]]}
     request = {"sid": sid, "table": desc, "used": sorted(used), "event_time": event_time, "available": available,
                "primary_key": pk, "earliest": earliest, "owner": owner}
     return json.loads(_native.draft_source(json.dumps(request)))["source"]
@@ -432,10 +437,10 @@ def draft_spec(target: dict, analysis: Analysis, sources: dict[str, dict], decis
     }
     pop_used = set(keys) | next((x.get("used", set()) for x in dims if x["table"] == pop_table), set())
     srcs = [
-        _source(pop_sid, pop, pop_used, pop_event, pop_avail, pop.get("primary_key") or keys, earliest, owner),
-        _source(fact_sid, fact, used_cols | set(fact_pk) | {c for x in dims for c in x["from"]}, w.event_column, fact_avail, fact_pk, earliest, owner),
+        _source(pop_sid, pop, pop_used, pop_event, pop_avail, pop.get("primary_key") or keys, earliest, owner, r),
+        _source(fact_sid, fact, used_cols | set(fact_pk) | {c for x in dims for c in x["from"]}, w.event_column, fact_avail, fact_pk, earliest, owner, r),
     ] + [
-        _source(x["sid"], sources[x["table"]], x.get("used", set()), x["event"], x["avail"], x["pk"], earliest, owner)
+        _source(x["sid"], sources[x["table"]], x.get("used", set()), x["event"], x["avail"], x["pk"], earliest, owner, r)
         for x in dims if x["table"] != pop_table and x.get("used")
     ]
     if any(x["table"] == pop_table and x.get("used") and set(x["pk"]) != set(pop.get("primary_key") or keys) for x in dims):
@@ -452,6 +457,15 @@ def draft_spec(target: dict, analysis: Analysis, sources: dict[str, dict], decis
         "acceptance_suites": [_suite(fs_id, features, keys, pop_sid, fact_sid, earliest, w, decisions, r, {x["id"]: [c["name"] for c in x["columns"]] for x in srcs}, caps_extra)],
     }
     project["deployments"] = [_deployment(decisions, fs_id, entity, srcs, {**{x["sid"]: x["table"] for x in dims}, pop_sid: pop_table, fact_sid: fact_table}, features, target, owner, r, caps_extra)]
+    as_ = decisions.get("joins", {}).get("as", "relationships")
+    if as_ not in ("relationships", "table"):
+        raise ValueError("decisions.joins.as is 'relationships' (joins inside each feature) or 'table' (one persisted joined table)")
+    if as_ == "table":
+        from .joined import persist_joins
+
+        done = persist_joins(project, decisions["joins"].get("table"), decisions["joins"].get("id"))
+        project = done["project"]
+        r.assumptions += done["assumptions"]
     return {"project": project, "report": r.to_dict()}
 
 

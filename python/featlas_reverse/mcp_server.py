@@ -14,12 +14,12 @@ import sys
 import traceback
 from typing import Any, Callable
 
-import yaml
 
 import featlas
 
 from . import describe
 from .analyze import analyze_sql
+from .compare import load_document, t_comparison
 from .draft import draft_spec, to_yaml
 from .parity import mapping_from_project, parity_sql
 from .split import analyze_split, apply_split
@@ -29,7 +29,7 @@ SERVER = {"name": "featlas-reverse", "version": "0.1.0"}
 
 
 def _project_dict(document: str) -> dict:
-    return yaml.safe_load(document)
+    return load_document(document)
 
 
 def _validation(doc: str, fmt: str = "yaml") -> dict:
@@ -42,18 +42,22 @@ def _validation(doc: str, fmt: str = "yaml") -> dict:
     return out
 
 
+def _document(project: dict, a: dict) -> dict:
+    """The spec as the caller asked for it (``format``): YAML text, or the object itself."""
+    return {"project": project} if a.get("format") == "json" else {"project_yaml": to_yaml(project)}
+
+
 def t_analyze(a: dict) -> dict:
-    return analyze_sql(a["sql"], a.get("dialect", "databricks")).to_dict()
+    return analyze_sql(a["sql"], a.get("dialect", "databricks"), a.get("default_schema")).to_dict()
 
 
 def t_draft(a: dict) -> dict:
-    an = analyze_sql(a["sql"], a.get("dialect", "databricks"))
+    an = analyze_sql(a["sql"], a.get("dialect", "databricks"), a.get("default_schema"))
     sources = {d["table"]: describe.load(d) for d in a.get("sources", [])}
     out = draft_spec(describe.load(a["target_table"]), an, sources, a.get("decisions") or {})
     if out["project"] is None:
-        return {"project_yaml": None, "report": out["report"]}
-    doc = to_yaml(out["project"])
-    return {"project_yaml": doc, "report": out["report"], "validation": _validation(doc)}
+        return {"project" if a.get("format") == "json" else "project_yaml": None, "report": out["report"]}
+    return {**_document(out["project"], a), "report": out["report"], "validation": _validation(to_yaml(out["project"]))}
 
 
 def t_validate(a: dict) -> dict:
@@ -78,8 +82,7 @@ def t_split_analyze(a: dict) -> dict:
 
 def t_split_apply(a: dict) -> dict:
     res = apply_split(_project_dict(a["document"]), a["feature_set"], a["assignment"], a.get("tables"), a.get("colocate_dependencies", False))
-    doc = to_yaml(res["project"])
-    return {"project_yaml": doc, "groups": res["groups"], "mapping": res["mapping"], "compatibility_view_sql": res["compatibility_view_sql"], "validation": _validation(doc)}
+    return {**_document(res["project"], a), "groups": res["groups"], "mapping": res["mapping"], "compatibility_view_sql": res["compatibility_view_sql"], "validation": _validation(to_yaml(res["project"]))}
 
 
 def t_parity(a: dict) -> dict:
@@ -90,13 +93,14 @@ def t_parity(a: dict) -> dict:
 S = {"type": "string"}
 O = {"type": "object"}
 TOOLS: dict[str, tuple[Callable[[dict], Any], str, dict, list[str]]] = {
-    "reverse_analyze_sql": (t_analyze, "Analyze feature-table SQL (Databricks dialect; simple CTEs inlined): entity keys, window, shared filters, and per output column its aggregate, recency (TIMESTAMPDIFF(SECOND, MAX(ts), :as_of)), lookup (MAX_BY/MIN_BY) or derived expression in spec form, with its own window when its filter narrows the shared one; untranslatable constructs are listed under 'unsupported'.", {"sql": S, "dialect": S}, ["sql"]),
-    "reverse_draft_spec": (t_draft, "Draft a featlas spec (YAML) from a legacy feature table description, its SQL and the source table descriptions. Returns the project, a report of assumptions/questions/unsupported and the legacy-column mapping, and the validation + fixture result. Answer 'questions' via 'decisions' and call again.", {"target_table": O, "sql": S, "sources": {"type": "array", "items": O}, "decisions": O, "dialect": S}, ["target_table", "sql", "sources"]),
+    "reverse_analyze_sql": (t_analyze, "Analyze feature-table SQL (Databricks dialect; simple CTEs inlined): entity keys, window, shared filters, and per output column its aggregate, recency (TIMESTAMPDIFF(SECOND, MAX(ts), :as_of)), lookup (MAX_BY/MIN_BY) or derived expression in spec form, with its own window when its filter narrows the shared one; untranslatable constructs are listed under 'unsupported'.", {"sql": S, "dialect": S, "default_schema": S}, ["sql"]),
+    "reverse_draft_spec": (t_draft, "Draft a featlas spec (YAML) from a legacy feature table description, its SQL and the source table descriptions. Returns the project, a report of assumptions/questions/unsupported and the legacy-column mapping, and the validation + fixture result. Answer 'questions' via 'decisions' and call again. 'default_schema' (catalog.schema) completes table names the SQL leaves partial; 'format': 'json' returns the project as an object.", {"target_table": O, "sql": S, "sources": {"type": "array", "items": O}, "decisions": O, "dialect": S, "default_schema": S, "format": S}, ["target_table", "sql", "sources"]),
     "spec_validate": (t_validate, "Validate a spec document (parse, schema, references/types) and run its acceptance fixtures with the reference evaluator.", {"document": S, "format": S}, ["document"]),
     "spec_generate": (t_generate, "Plan a deployment and return generated Databricks SQL artifacts (in memory), the capability report and manifest. Nothing is executed or published.", {"document": S, "deployment": S, "format": S, "include_files": {"type": "boolean"}}, ["document", "deployment"]),
     "split_analyze": (t_split_analyze, "Evaluate ways to split one wide feature set into smaller feature tables (column tags such as domain/business_unit/owner, filter family, value family, window, source). Returns per-strategy groups and metrics plus a heuristic recommendation; the caller decides.", {"document": S, "feature_set": S, "legacy_table": O, "max_groups": {"type": "integer"}, "min_size": {"type": "integer"}}, ["document", "feature_set"]),
-    "split_apply": (t_split_apply, "Apply an explicit assignment {feature_id: group} to a feature set: one feature set, output table and consumer per group. Returns the new spec, the legacy column -> new table mapping, a compatibility view reassembling the wide shape, and validation.", {"document": S, "feature_set": S, "assignment": O, "tables": O, "colocate_dependencies": {"type": "boolean"}}, ["document", "feature_set", "assignment"]),
+    "split_apply": (t_split_apply, "Apply an explicit assignment {feature_id: group} to a feature set: one feature set, output table and consumer per group. Returns the new spec, the legacy column -> new table mapping, a compatibility view reassembling the wide shape, and validation.", {"document": S, "feature_set": S, "assignment": O, "tables": O, "colocate_dependencies": {"type": "boolean"}, "format": S}, ["document", "feature_set", "assignment"]),
     "parity_sql": (t_parity, "Read-only SQL comparing the legacy wide table with the regenerated table(s) at one as_of: missing rows on either side and per-column mismatches (null-safe, with optional tolerances).", {"legacy_table": S, "legacy_as_of_column": S, "keys": {"type": "array", "items": S}, "as_of": S, "document": S, "deployment": S, "mapping": O, "tolerances": O}, ["legacy_table", "legacy_as_of_column", "keys", "as_of"]),
+    "comparison_sql": (t_comparison, "One read-only SELECT comparing the legacy table with what the drafted definitions compute at one as_of (a UTC instant), before anything is built: the generated SQL is folded into the query. Same result columns as parity_sql.", {"document": S, "legacy_table": S, "legacy_as_of_column": S, "keys": {"type": "array", "items": S}, "as_of": S, "deployment": S}, ["document", "legacy_table", "legacy_as_of_column", "keys", "as_of"]),
 }
 
 

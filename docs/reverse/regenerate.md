@@ -6,6 +6,16 @@ for a chosen date: rows that exist on only one side, and, per column, how many v
 Some differences are expected and good (the old table counted late data, or dropped customers
 with no activity); anything else means the spec needs fixing.
 
+## Compare a draft before building anything
+
+`compare.comparison_sql` (MCP tool `comparison_sql`) folds the generated SQL into one read-only
+`SELECT` that works out every drafted column at one `as_of` and compares it with the legacy rows.
+Nothing has to be built first, including a drafted joined table, whose `SELECT` is read in its
+place. The result has the same columns as the [parity query](#3-prove-parity-read-only), and
+number columns use the feature's `numeric_tolerance`. Run it in a UTC session with ANSI arithmetic
+(a Databricks SQL warehouse has both unless changed). It doesn't check what a build would refuse,
+such as duplicate rows or a key matching two rows of a joined table.
+
 ## 1. Plan and generate (read-only)
 
 1. Validate: `fe-spec validate spec.yaml` and `fe-spec test spec.yaml` (or the MCP tool
