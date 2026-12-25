@@ -452,6 +452,15 @@ def draft_spec(target: dict, analysis: Analysis, sources: dict[str, dict], decis
         "acceptance_suites": [_suite(fs_id, features, keys, pop_sid, fact_sid, earliest, w, decisions, r, {x["id"]: [c["name"] for c in x["columns"]] for x in srcs}, caps_extra)],
     }
     project["deployments"] = [_deployment(decisions, fs_id, entity, srcs, {**{x["sid"]: x["table"] for x in dims}, pop_sid: pop_table, fact_sid: fact_table}, features, target, owner, r, caps_extra)]
+    as_ = decisions.get("joins", {}).get("as", "relationships")
+    if as_ not in ("relationships", "table"):
+        raise ValueError("decisions.joins.as is 'relationships' (joins inside each feature) or 'table' (one persisted joined table)")
+    if as_ == "table":
+        from .joined import persist_joins
+
+        done = persist_joins(project, decisions["joins"].get("table"))
+        project = done["project"]
+        r.assumptions += done["assumptions"]
     return {"project": project, "report": r.to_dict()}
 
 

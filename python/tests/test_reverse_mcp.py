@@ -43,7 +43,7 @@ def test_agent_workflow_over_mcp():
         init = c.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}})
         assert init["result"]["serverInfo"]["name"] == "featlas-reverse"
         tools = {t["name"] for t in c.call("tools/list")["result"]["tools"]}
-        assert tools == {"reverse_analyze_sql", "reverse_draft_spec", "spec_validate", "spec_generate", "split_analyze", "split_apply", "parity_sql"}
+        assert tools == {"reverse_analyze_sql", "reverse_draft_spec", "spec_validate", "spec_generate", "split_analyze", "split_apply", "parity_sql", "comparison_sql"}
         load = lambda n: json.loads((EX / f"{n}.table.json").read_text())  # noqa: E731
         sql = (EX / "customer_wide_features.sql").read_text()
         d = c.tool("reverse_draft_spec", target_table=load("customer_wide"), sql=sql, sources=[load("orders"), load("customers")])
@@ -56,6 +56,8 @@ def test_agent_workflow_over_mcp():
         assert a["validation"]["passed"] and len(a["groups"]) == 6
         par = c.tool("parity_sql", document=a["project_yaml"], legacy_table="main.features.customer_wide", legacy_as_of_column="feature_ts", keys=["tenant_id", "customer_id"], as_of="2026-06-01T00:00:00Z")
         assert "missing_in_new" in par["sql"] and "mismatched_return_rate_30d" in par["sql"]
+        cmp = c.tool("comparison_sql", document=a["project_yaml"], legacy_table="main.features.customer_wide", legacy_as_of_column="feature_ts", keys=["tenant_id", "customer_id"], as_of="2026-06-01T00:00:00Z")
+        assert "mismatched_return_rate_30d" in cmp["sql"] and "customer_wide_featlas" not in cmp["sql"], "reads nothing that would have to be built first"
         g = c.tool("spec_generate", document=a["project_yaml"], deployment="customer_wide_databricks", include_files=False)
         assert any("customer_wide_revenue" in f for f in g["files"])
         # Ready exactly when every check is supported with live evidence (adapter lock state).

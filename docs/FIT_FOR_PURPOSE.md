@@ -244,7 +244,7 @@ for you (question 7).
 | --- | --- | --- |
 | Spec version | Drafts 0.3.0 (changed in this branch); drafts validate | — |
 | SQL that builds a wide feature table | Yes: aggregates, filters, windows, CTEs, recency, lookups, derived ratios (sqlglot, Databricks dialect) | — |
-| Joins in the SQL | Become relationships plus joins inside each feature | When the target is Feature Views: emit a `persisted_join` source and features over it |
+| Joins in the SQL | Become relationships plus joins inside each feature, or one `persisted_join` source the features read (`decisions.joins.as = "table"`) | — |
 | Column origins | Text `"<table>.<column>"` | `{source, column}` when the table is a declared source |
 | Build provenance | Not recorded | Fill `build` from a build tool's manifest or job definition when given |
 | Import provenance | Assumptions and questions in a separate report | Also set `imported_from` (legacy table, SQL file and statement, confidence from the report) |

@@ -20,6 +20,7 @@ import featlas
 
 from . import describe
 from .analyze import analyze_sql
+from .compare import t_comparison
 from .draft import draft_spec, to_yaml
 from .parity import mapping_from_project, parity_sql
 from .split import analyze_split, apply_split
@@ -97,6 +98,7 @@ TOOLS: dict[str, tuple[Callable[[dict], Any], str, dict, list[str]]] = {
     "split_analyze": (t_split_analyze, "Evaluate ways to split one wide feature set into smaller feature tables (column tags such as domain/business_unit/owner, filter family, value family, window, source). Returns per-strategy groups and metrics plus a heuristic recommendation; the caller decides.", {"document": S, "feature_set": S, "legacy_table": O, "max_groups": {"type": "integer"}, "min_size": {"type": "integer"}}, ["document", "feature_set"]),
     "split_apply": (t_split_apply, "Apply an explicit assignment {feature_id: group} to a feature set: one feature set, output table and consumer per group. Returns the new spec, the legacy column -> new table mapping, a compatibility view reassembling the wide shape, and validation.", {"document": S, "feature_set": S, "assignment": O, "tables": O, "colocate_dependencies": {"type": "boolean"}}, ["document", "feature_set", "assignment"]),
     "parity_sql": (t_parity, "Read-only SQL comparing the legacy wide table with the regenerated table(s) at one as_of: missing rows on either side and per-column mismatches (null-safe, with optional tolerances).", {"legacy_table": S, "legacy_as_of_column": S, "keys": {"type": "array", "items": S}, "as_of": S, "document": S, "deployment": S, "mapping": O, "tolerances": O}, ["legacy_table", "legacy_as_of_column", "keys", "as_of"]),
+    "comparison_sql": (t_comparison, "One read-only SELECT comparing the legacy table with what the drafted definitions compute at one as_of (a UTC instant), before anything is built: the generated SQL is folded into the query. Same result columns as parity_sql.", {"document": S, "legacy_table": S, "legacy_as_of_column": S, "keys": {"type": "array", "items": S}, "as_of": S, "deployment": S}, ["document", "legacy_table", "legacy_as_of_column", "keys", "as_of"]),
 }
 
 
