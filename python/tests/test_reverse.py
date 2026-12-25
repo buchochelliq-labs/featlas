@@ -479,3 +479,19 @@ def test_a_joined_column_named_like_one_of_the_base_table_gets_a_name_of_its_own
     assert (f["a"]["input"], f["a"]["column"], f["b"]["column"]) == ("orders_joined", "cards_status", "status")
     v = featlas.validate(to_yaml(out["project"]))
     assert v["passed"], [(d["path"], d["message"]) for d in v["report"]["diagnostics"] if d["severity"] == "error"]
+
+
+def test_partial_table_names_are_completed_and_nullable_keys_assumed_filled():
+    """As catalogs have it: the SQL names tables from its own schema, and keys are left nullable."""
+    a = analyze_sql("""SELECT o.customer_id, COUNT(*) AS n FROM orders o JOIN crm.cards c ON c.card_id = o.card_id
+      WHERE o.at >= :as_of - INTERVAL 1 DAY AND o.at < :as_of GROUP BY o.customer_id""", schema="m.s")
+    assert list(a.tables.values()) == ["m.s.orders", "m.crm.cards"]
+    assert analyze_sql("SELECT customer_id, COUNT(*) AS n FROM x.y.z GROUP BY customer_id", schema="m.s").tables == {"z": "x.y.z"}
+    desc = lambda t, pk, *cols: {"table": t, "primary_key": [pk], "columns": [{"name": c, "type": "timestamp" if c.endswith("at") else "bigint" if c == "n" else "string"} for c in cols]}  # noqa: E731
+    out = draft_spec(desc("m.s.wide", "customer_id", "customer_id", "n"),
+                     analyze_sql("SELECT customer_id, COUNT(*) AS n FROM orders WHERE at >= :as_of - INTERVAL 1 DAY AND at < :as_of GROUP BY customer_id", schema="m.s"),
+                     {x["table"]: x for x in (desc("m.s.orders", "order_id", "order_id", "customer_id", "at"), desc("m.s.customers", "customer_id", "customer_id", "created_at"))})
+    v = featlas.validate(to_yaml(out["project"]))
+    assert v["passed"], [(x["path"], x["message"]) for x in v["report"]["diagnostics"] if x["severity"] == "error"]
+    assert {x["decision"]: x["value"] for x in out["report"]["assumptions"] if x["decision"].endswith("never_null")} == {
+        "sources.m.s.orders.never_null": "order_id, at", "sources.m.s.customers.never_null": "customer_id, created_at"}

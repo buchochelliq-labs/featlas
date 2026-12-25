@@ -32,11 +32,11 @@ def _repoint(e: Any, alias: str, moved: dict[tuple[str, str], str]) -> Any:
     return out
 
 
-def persist_joins(project: dict, table: str | None = None) -> dict:
+def persist_joins(project: dict, table: str | None = None, id: str | None = None) -> dict:
     """Return ``{"project", "table", "columns", "assumptions"}``; ``table`` is null when nothing joins.
 
     ``table``: ``catalog.schema.name`` for the joined rows (default: ``<fact table>_joined`` beside
-    the regenerated feature table).
+    the regenerated feature table). ``id``: the new source's id (default: ``<fact source>_joined``).
     """
     p = copy.deepcopy(project)
     joining = [f for f in p["features"] if f["transform"].get("joins")]
@@ -50,7 +50,9 @@ def persist_joins(project: dict, table: str | None = None) -> dict:
     if len(bases) != 1:
         raise ValueError(f"The joins start from several tables ({', '.join(sorted(bases))}); only one can be the base")
     fact = sources[bases.pop()]
-    sid = f"{fact['id']}_joined"
+    sid = id or f"{fact['id']}_joined"
+    if id in sources:
+        raise ValueError(f"decisions.joins.id: there is already a source {id}")
     while sid in sources:
         sid += "_rows"
 

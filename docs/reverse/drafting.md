@@ -146,7 +146,7 @@ Answers go in `decisions` (a JSON object, `--decisions` on the CLI). The keys th
 | `sources[<fully qualified table>].available_time` / `.primary_key` | `{"sources": {"main.sales.orders": {"available_time": "ingested_at"}}}` |
 | `project.id`, `project.owner`, `entity.id`, `entity.tenant_key`, `feature_set.id`, `target.table`, `deployment.id`, `deployment.environment`, `earliest_as_of` | nested objects following the dotted key, e.g. `{"entity": {"tenant_key": null}}` |
 | `samples` | characterization samples ([next page](characterization.md)) |
-| `joins.as`, `joins.table` | `{"joins": {"as": "table"}}`: one persisted joined table (default `relationships`: joins inside each feature) |
+| `joins.as`, `joins.table`, `joins.id` | `{"joins": {"as": "table"}}`: one persisted joined table (default `relationships`: joins inside each feature) |
 | `structural_as_of` | `as_of` of the structural cases (default `2026-06-01T00:00:00Z`) |
 
 `missingness.empty` is derived from the SQL and is not a decision key: review the

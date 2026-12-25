@@ -49,6 +49,8 @@ def test_agent_workflow_over_mcp():
         d = c.tool("reverse_draft_spec", target_table=load("customer_wide"), sql=sql, sources=[load("orders"), load("customers")])
         assert d["validation"]["passed"] and d["validation"]["fixtures"]["failed"] == 0
         assert d["report"]["mapping"]["return_rate_30d"]["feature"] == "customer.return_rate_30d"
+        as_json = c.tool("reverse_draft_spec", target_table=load("customer_wide"), sql=sql, sources=[load("orders"), load("customers")], format="json")
+        assert as_json["project"]["feature_sets"][0]["id"] == "customer_wide" and "project_yaml" not in as_json
         s = c.tool("split_analyze", document=d["project_yaml"], feature_set="customer_wide", legacy_table=load("customer_wide"))
         assert s["recommended"] == "tag:domain"
         best = next(x for x in s["strategies"] if x["strategy"] == s["recommended"])
