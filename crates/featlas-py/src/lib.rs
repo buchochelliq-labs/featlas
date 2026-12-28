@@ -199,6 +199,13 @@ fn persisted_join_sql(py: Python<'_>, document: &[u8], format: &str, source: &st
     out(py.detach(|| api::persisted_join_sql(document, f, source)))
 }
 
+/// Snowflake Feature Store code for a deployment's feature sets and training sets.
+#[pyfunction]
+fn snowflake_code(py: Python<'_>, document: &[u8], format: &str, deployment: &str) -> PyResult<String> {
+    let f = fmt(format)?;
+    out(py.detach(|| api::snowflake_code(document, f, deployment)))
+}
+
 /// Check recovered objects (`featlas.recovered/v1`).
 #[pyfunction]
 fn recovered_check(recovered_json: &str) -> PyResult<String> {
@@ -247,6 +254,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(label_requests, m)?,
         wrap_pyfunction!(upgrade, m)?,
         wrap_pyfunction!(persisted_join_sql, m)?,
+        wrap_pyfunction!(snowflake_code, m)?,
         wrap_pyfunction!(recovered_check, m)?,
         wrap_pyfunction!(recovered_schema, m)?,
         wrap_pyfunction!(draft_source, m)?,

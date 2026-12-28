@@ -12,6 +12,7 @@ pub mod databricks_codegen;
 pub mod databricks_fv_code;
 pub mod feast;
 pub mod local;
+pub mod snowflake;
 
 use featlas_core::capability::{AdapterDescriptor, AdapterRegistry};
 use featlas_core::consumer::{PublicationStore, StoreRegistry};

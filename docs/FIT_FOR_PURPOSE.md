@@ -313,7 +313,8 @@ Recommendation: **split it, rather than move it all.**
 * **Reading a workspace (#87), publishing behind approvals (#88)**: outside FE Atlas; it never
   deploys. `featlas_reverse` (#89) exists in Python only and drafts 0.3.0 documents.
 * **Other platforms (#90)**: the core has no Databricks or tool code; Feast exists as a second
-  adapter.
+  adapter, and `snowflake_code` writes Snowflake Feature Store code
+  ([guide](guides/snowflake.md)).
 
 ## Questions answered so far
 

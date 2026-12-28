@@ -610,6 +610,57 @@ pub fn persisted_join_sql(bytes: &[u8], format: Format, source: &str) -> ApiResu
     Ok(envelope("persisted_join_sql", serde_json::to_value(j).unwrap()))
 }
 
+/// Snowflake Feature Store code for a deployment's feature sets, feature tables and training
+/// sets, in memory. The deployment says where the tables are; its adapter may be any, because
+/// Snowflake is not a deployable adapter yet (no capability assessment, nothing run live).
+pub fn snowflake_code(bytes: &[u8], format: Format, deployment: &str) -> ApiResult {
+    use featlas_adapters::snowflake;
+    let l = load(bytes, format)?;
+    let fail = |m: String| ApiError::new("LOWERING_FAILED", m, Value::Null);
+    let d = l.project.deployment(deployment).ok_or_else(|| ApiError::new("UNKNOWN_DEPLOYMENT", format!("Unknown deployment {deployment}"), Value::Null))?;
+    let plan = featlas_core::plan::build_plan(&l.project, &l.file_sha256, deployment).ok_or_else(|| fail("the deployment could not be planned".into()))?;
+    let name = |id: &str| id.replace(['/', '\\'], "_");
+    let pretty = |v: &Value| serde_json::to_string_pretty(v).unwrap();
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    // A table that is already built needs no binding for what it was built from.
+    let mut joins = Vec::new();
+    for s in l.project.sources.iter().filter(|s| s.persisted_join.is_some()) {
+        joins.push(match snowflake::persisted_join_sql(&l.project, d, &s.id) {
+            Ok(j) => {
+                let file = format!("snowflake/persisted_joins/{}.sql", name(&s.id));
+                files.insert(file.clone(), j.sql);
+                json!({"source": s.id, "file": file, "notes": j.notes, "reasons": []})
+            }
+            Err(e) => json!({"source": s.id, "file": null, "notes": [], "reasons": [e]}),
+        });
+    }
+    if !joins.is_empty() {
+        let report = json!({"schema": "featlas.snowflake.persisted-joins/v1", "deployment": d.id, "joins": joins});
+        files.insert("snowflake/persisted_joins.json".into(), pretty(&report));
+    }
+    let mut mappings = Vec::new();
+    for fs in &plan.logical.feature_sets {
+        let m = snowflake::feature_views(&plan, &fs.id).map_err(fail)?;
+        let dir = format!("snowflake/{}", name(&fs.id));
+        files.insert(format!("{dir}/create_features.py"), snowflake::render(&m).map_err(fail)?);
+        files.insert(format!("{dir}/feature_views.json"), pretty(&m));
+        mappings.push(m);
+    }
+    let mappings: Vec<&Value> = mappings.iter().collect();
+    if let Some(why) = snowflake::same_names(&mappings) {
+        return Err(fail(why));
+    }
+    for ts in &l.project.training_sets {
+        let (report, code) = snowflake::training_set(&l.project, d, &plan, ts, &mappings);
+        let base = format!("snowflake/training_sets/{}", name(&ts.id));
+        files.insert(format!("{base}.json"), pretty(&report));
+        if let Some(code) = code {
+            files.insert(format!("{base}.py"), code);
+        }
+    }
+    Ok(envelope("snowflake_code", json!({"files": files})))
+}
+
 /// Replace a draft feature with its completed definition; its recovered examples become an
 /// acceptance suite. Returns the updated document (YAML) and its validation.
 pub fn complete_draft(bytes: &[u8], format: Format, feature: &Value) -> ApiResult {
