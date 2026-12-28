@@ -105,3 +105,55 @@ fn an_unknown_deployment_is_an_error() {
         .unwrap();
     assert_eq!(e.code, "UNKNOWN_DEPLOYMENT");
 }
+
+/// A feature table that is already built needs no binding for what it was built from.
+#[test]
+fn a_join_without_its_tables_is_reported_and_the_features_still_come() {
+    let doc = std::fs::read(root().join("examples/persisted_join/customer_orders.yaml")).unwrap();
+    let report = |files: &Value| -> Value {
+        serde_json::from_str(files["snowflake/persisted_joins.json"].as_str().unwrap()).unwrap()
+    };
+    let whole = featlas_api::snowflake_code(&doc, Format::Yaml, "customer_orders_databricks")
+        .unwrap()["files"]
+        .clone();
+    let j = report(&whole);
+    assert_eq!(
+        j["joins"][0]["file"], "snowflake/persisted_joins/customer_orders.sql",
+        "{j}"
+    );
+    assert!(
+        !j["joins"][0]["notes"].as_array().unwrap().is_empty(),
+        "{j}"
+    );
+
+    let text = String::from_utf8(doc).unwrap();
+    let start = text
+        .rfind("  - source: orders\n    version: '1.0.0'\n    adapter:")
+        .unwrap();
+    let end = start + text[start..].find("  output_targets:").unwrap();
+    let without = format!("{}{}", &text[..start], &text[end..]);
+    let files = featlas_api::snowflake_code(
+        without.as_bytes(),
+        Format::Yaml,
+        "customer_orders_databricks",
+    )
+    .unwrap()["files"]
+        .clone();
+    assert!(
+        files["snowflake/customer_order_features/create_features.py"]
+            .as_str()
+            .unwrap()
+            .contains("Feature.sum(")
+    );
+    assert!(files
+        .get("snowflake/persisted_joins/customer_orders.sql")
+        .is_none());
+    let j = report(&files);
+    assert!(
+        j["joins"][0]["reasons"][0]
+            .as_str()
+            .unwrap()
+            .contains("source orders has no binding"),
+        "{j}"
+    );
+}

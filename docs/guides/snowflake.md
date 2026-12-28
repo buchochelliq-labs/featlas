@@ -30,6 +30,7 @@ tables are; each `namespace` is `[database, schema]`. Its adapter may be any.
 | `snowflake/<feature set>/create_features.py` | `create_features(session, fs)` registers the feature views; `read_features(df)` turns what they return into the spec's values |
 | `snowflake/<feature set>/feature_views.json` | How each feature maps, or why it doesn't |
 | `snowflake/persisted_joins/<source>.sql` | The `SELECT` that builds a feature table |
+| `snowflake/persisted_joins.json` | What each `SELECT` does not check, or why there is none |
 | `snowflake/training_sets/<training set>.py` | `create_training_set(session, fs, features)` |
 | `snowflake/training_sets/<training set>.json` | The same as data, with the reasons when there is no code |
 

@@ -622,9 +622,21 @@ pub fn snowflake_code(bytes: &[u8], format: Format, deployment: &str) -> ApiResu
     let name = |id: &str| id.replace(['/', '\\'], "_");
     let pretty = |v: &Value| serde_json::to_string_pretty(v).unwrap();
     let mut files: BTreeMap<String, String> = BTreeMap::new();
+    // A table that is already built needs no binding for what it was built from.
+    let mut joins = Vec::new();
     for s in l.project.sources.iter().filter(|s| s.persisted_join.is_some()) {
-        let j = snowflake::persisted_join_sql(&l.project, d, &s.id).map_err(fail)?;
-        files.insert(format!("snowflake/persisted_joins/{}.sql", name(&s.id)), j.sql);
+        joins.push(match snowflake::persisted_join_sql(&l.project, d, &s.id) {
+            Ok(j) => {
+                let file = format!("snowflake/persisted_joins/{}.sql", name(&s.id));
+                files.insert(file.clone(), j.sql);
+                json!({"source": s.id, "file": file, "notes": j.notes, "reasons": []})
+            }
+            Err(e) => json!({"source": s.id, "file": null, "notes": [], "reasons": [e]}),
+        });
+    }
+    if !joins.is_empty() {
+        let report = json!({"schema": "featlas.snowflake.persisted-joins/v1", "deployment": d.id, "joins": joins});
+        files.insert("snowflake/persisted_joins.json".into(), pretty(&report));
     }
     let mut mappings = Vec::new();
     for fs in &plan.logical.feature_sets {
