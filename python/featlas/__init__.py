@@ -105,6 +105,10 @@ class Project:
         """Plan, capability report and adapter code in memory; ``files`` maps paths to contents."""
         return self._c(_native.generate, deployment, generated_at)
 
+    def snowflake_code(self, deployment: str) -> dict:
+        """Snowflake Feature Store code, ``{path: contents}``, using the deployment's table locations."""
+        return self._c(_native.snowflake_code, deployment)["files"]
+
     def consume(self, request: dict, records: list[dict] | None = None) -> dict:
         return self._c(_native.consume, json.dumps(request), None if records is None else json.dumps(records))["response"]
 

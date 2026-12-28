@@ -62,5 +62,7 @@ let report = emit::check_model(&project);          // validate an in-memory mode
 * `training::training_diagnostics(&project)`: training-set checks, including label leakage
   (also part of normal validation).
 
+`featlas_api::snowflake_code` writes [Snowflake Feature Store code](snowflake.md) in memory.
+
 The core does no network I/O and has no vendor or tool-specific code; `load::load_path` is the
 only function that reads a file.

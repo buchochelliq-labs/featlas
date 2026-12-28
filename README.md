@@ -13,6 +13,7 @@ the first external target.
   dispatch.
 * **`crates/featlas-adapters`** — `dev.featlas:local_reference`, `dev.featlas:memory_store`
   (test double) and `dev.featlas:databricks` (Spark SQL lowering, Unity Catalog statements).
+  Also writes Snowflake Feature Store code (`snowflake.rs`; not a deployable adapter, not run live).
 * **`crates/featlas-api`** — transport-neutral JSON API; the CLI, the MCP server and the Python
   bindings all call it, so every transport returns identical results.
 * **`crates/featlas-cli`** — the `fe-spec` CLI and a read-only MCP stdio server. Text output is
